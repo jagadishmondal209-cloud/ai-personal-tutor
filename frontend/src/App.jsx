@@ -193,8 +193,9 @@ export default function App() {
       }
       nextPlayTimeRef.current = audioContextRef.current.currentTime;
 
-      const cleanBackend = 'https://onrender.com';
-      const ws = new WebSocket('wss://https://onrender.com');
+      const wsHost = 'ai-personal-tutor-itx1' + '.onrender.com';
+      const ws = new WebSocket('wss://' + wsHost + '/ws/tutor');
+
       wsRef.current = ws;
       const activeTopic = computerTopic !== 'None' ? `Computer (${computerTopic})` : subject;
 
