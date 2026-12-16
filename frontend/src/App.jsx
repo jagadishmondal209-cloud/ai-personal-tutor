@@ -13,7 +13,6 @@ export default function App() {
   const [membersList, setMembersList] = useState([]);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
-
   const [language, setLanguage] = useState('Bengali');
   const [studentClass, setStudentClass] = useState('Class 10');
   const [subject, setSubject] = useState('Mathematics');
@@ -29,7 +28,6 @@ export default function App() {
     title: 'Digital Whiteboard',
     content: 'Formulas, code, and key points will appear here while the tutor explains...'
   });
-
   const wsRef = useRef(null);
   const audioContextRef = useRef(null);
   const mediaStreamRef = useRef(null);
@@ -37,6 +35,8 @@ export default function App() {
   const nextPlayTimeRef = useRef(0);
   const activeSourcesRef = useRef([]);
   const fileInputRef = useRef(null);
+  const isMutedRef = useRef(false);
+  const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://onrender.com';
   const API_URL = import.meta.env.VITE_BACKEND_URL || ('http://' + '127.0.0.1' + ':8000');
   const handleStudentLogin = async (e) => {
     e.preventDefault();
