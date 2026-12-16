@@ -181,11 +181,11 @@ export default function App() {
   };
   const clearBoard = () => setWhiteboard({ title: 'Digital Whiteboard', content: '' });
 
-    const startClass = async () => {
+      const startClass = async () => {
     if (!user) { setShowLoginModal(true); return; }
     if (user.isExpired) return;
     try {
-      setStatusText('Connecting to Tutor... (Wait 10-20s if server is waking up)');
+      setStatusText('Connecting to Tutor...');
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       audioContextRef.current = new AudioCtx();
       if (audioContextRef.current.state === 'suspended') {
@@ -195,15 +195,14 @@ export default function App() {
 
       const wsHost = 'ai-personal-tutor-itx1' + '.onrender.com';
       const ws = new WebSocket('wss://' + wsHost + '/ws/tutor');
-
       wsRef.current = ws;
       const activeTopic = computerTopic !== 'None' ? `Computer (${computerTopic})` : subject;
 
       ws.onopen = async () => {
         ws.send(JSON.stringify({ language, studentClass, subject, computerTopic }));
         setIsConnected(true);
-        setStatusText('Connected! Speak into your microphone now...');
-        
+        setStatusText('Connected! Speak clearly into your microphone...');
+
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
         });
@@ -213,7 +212,6 @@ export default function App() {
         const processor = audioContextRef.current.createScriptProcessor(4096, 1, 1);
         processorRef.current = processor;
 
-        // Keep audio graph alive in Chrome/Mobile without hearing own echo
         const zeroGain = audioContextRef.current.createGain();
         zeroGain.gain.value = 0;
 
@@ -221,7 +219,7 @@ export default function App() {
         processor.onaudioprocess = (ev) => {
           if (isMutedRef.current || ws.readyState !== WebSocket.OPEN) return;
           const inp = ev.inputBuffer.getChannelData(0);
-          
+
           const ratio = inputSampleRate / 16000;
           const newLength = Math.round(inp.length / ratio);
           const i16 = new Int16Array(newLength);
@@ -249,31 +247,23 @@ export default function App() {
 
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
-        if (msg.type === 'audio') {
-          playAudioChunk(msg.data);
-        } else if (msg.type === 'interrupted') {
-          stopTutorAudio();
-        } else if (msg.type === 'whiteboard') {
+        if (msg.type === 'audio') playAudioChunk(msg.data);
+        else if (msg.type === 'interrupted') stopTutorAudio();
+        else if (msg.type === 'whiteboard') {
           setWhiteboard(prev => ({
             title: msg.data.title || prev.title,
             content: msg.data.action === 'append' ? prev.content + '\n\n- ' + msg.data.content : msg.data.content
           }));
-        } else if (msg.type === 'error') {
-          setStatusText('Server Error: ' + msg.message);
-        } else if (msg.type === 'status') {
-          setStatusText(msg.message + ' — Speak now!');
-        }
+        } else if (msg.type === 'error') setStatusText('Error: ' + msg.message);
       };
 
-      ws.onerror = () => {
-        setStatusText('WebSocket Connection Error! Check Render server.');
-      };
-
+      ws.onerror = () => setStatusText('Connection Error!');
       ws.onclose = () => endClass();
     } catch (err) {
       setStatusText('Mic Error: ' + err.message);
     }
   };
+
 
   const endClass = () => {
     stopTutorAudio();
