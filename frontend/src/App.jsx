@@ -181,61 +181,96 @@ export default function App() {
   };
   const clearBoard = () => setWhiteboard({ title: 'Digital Whiteboard', content: '' });
 
-  const startClass = async () => {
+    const startClass = async () => {
     if (!user) { setShowLoginModal(true); return; }
     if (user.isExpired) return;
     try {
-      setStatusText('Connecting to Tutor...');
+      setStatusText('Connecting to Tutor... (Wait 10-20s if server is waking up)');
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      audioContextRef.current = new AudioCtx({ sampleRate: 16000 });
+      audioContextRef.current = new AudioCtx();
+      if (audioContextRef.current.state === 'suspended') {
+        await audioContextRef.current.resume();
+      }
       nextPlayTimeRef.current = audioContextRef.current.currentTime;
-      const wsProtocol = API_URL.startsWith('https') ? 'wss' : 'ws';
-      const wsHost = API_URL.replace(/^https?:\/\//, '');
-      const ws = new WebSocket(`${wsProtocol}://${wsHost}/ws/tutor`);
+
+      const cleanBackend = 'https://onrender.com';
+      const ws = new WebSocket('wss://https://onrender.com');
       wsRef.current = ws;
       const activeTopic = computerTopic !== 'None' ? `Computer (${computerTopic})` : subject;
 
       ws.onopen = async () => {
         ws.send(JSON.stringify({ language, studentClass, subject, computerTopic }));
         setIsConnected(true);
-        setStatusText('Live Class Active - Speak or upload a photo!');
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, sampleRate: 16000, echoCancellation: true, noiseSuppression: true } });
+        setStatusText('Connected! Speak into your microphone now...');
+        
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
         mediaStreamRef.current = stream;
+
         const source = audioContextRef.current.createMediaStreamSource(stream);
         const processor = audioContextRef.current.createScriptProcessor(4096, 1, 1);
         processorRef.current = processor;
+
+        // Keep audio graph alive in Chrome/Mobile without hearing own echo
+        const zeroGain = audioContextRef.current.createGain();
+        zeroGain.gain.value = 0;
+
+        const inputSampleRate = audioContextRef.current.sampleRate;
         processor.onaudioprocess = (ev) => {
-          if (isMuted || ws.readyState !== WebSocket.OPEN) return;
+          if (isMutedRef.current || ws.readyState !== WebSocket.OPEN) return;
           const inp = ev.inputBuffer.getChannelData(0);
-          const i16 = new Int16Array(inp.length);
-          for (let i = 0; i < inp.length; i++) {
-            const s = Math.max(-1, Math.min(1, inp[i]));
+          
+          const ratio = inputSampleRate / 16000;
+          const newLength = Math.round(inp.length / ratio);
+          const i16 = new Int16Array(newLength);
+          for (let i = 0; i < newLength; i++) {
+            const idx = Math.min(inp.length - 1, Math.round(i * ratio));
+            const s = Math.max(-1, Math.min(1, inp[idx]));
             i16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
           }
+
           const b = new Uint8Array(i16.buffer);
           let bin = '';
           for (let i = 0; i < b.byteLength; i++) bin += String.fromCharCode(b[i]);
           ws.send(JSON.stringify({ type: 'audio', data: window.btoa(bin) }));
         };
+
         source.connect(processor);
-        processor.connect(audioContextRef.current.destination);
-        ws.send(JSON.stringify({ type: 'text', data: `Hello! Greet ${user.name} warmly in ${language}. Student level: ${studentClass}, topic: ${activeTopic}.` }));
+        processor.connect(zeroGain);
+        zeroGain.connect(audioContextRef.current.destination);
+
+        ws.send(JSON.stringify({
+          type: 'text',
+          data: `Hello! Greet ${user.name} warmly in ${language}. Student level: ${studentClass}, topic: ${activeTopic}.`
+        }));
       };
 
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
-        if (msg.type === 'audio') playAudioChunk(msg.data);
-        else if (msg.type === 'interrupted') stopTutorAudio();
-        else if (msg.type === 'whiteboard') {
+        if (msg.type === 'audio') {
+          playAudioChunk(msg.data);
+        } else if (msg.type === 'interrupted') {
+          stopTutorAudio();
+        } else if (msg.type === 'whiteboard') {
           setWhiteboard(prev => ({
             title: msg.data.title || prev.title,
             content: msg.data.action === 'append' ? prev.content + '\n\n- ' + msg.data.content : msg.data.content
           }));
-        } else if (msg.type === 'error') setStatusText('Error: ' + msg.message);
+        } else if (msg.type === 'error') {
+          setStatusText('Server Error: ' + msg.message);
+        } else if (msg.type === 'status') {
+          setStatusText(msg.message + ' — Speak now!');
+        }
       };
+
+      ws.onerror = () => {
+        setStatusText('WebSocket Connection Error! Check Render server.');
+      };
+
       ws.onclose = () => endClass();
     } catch (err) {
-      setStatusText('Mic or Server connection failed.');
+      setStatusText('Mic Error: ' + err.message);
     }
   };
 
