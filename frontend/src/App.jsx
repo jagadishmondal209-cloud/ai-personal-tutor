@@ -36,6 +36,7 @@ export default function App() {
   const activeSourcesRef = useRef([]);
   const fileInputRef = useRef(null);
   const isMutedRef = useRef(false);
+  const isTutorSpeakingRef = useRef(false);
   const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://onrender.com';
   const API_URL = import.meta.env.VITE_BACKEND_URL || ('http://' + '127.0.0.1' + ':8000');
   const handleStudentLogin = async (e) => {
@@ -131,6 +132,7 @@ export default function App() {
     activeSourcesRef.current = [];
     if (audioContextRef.current) nextPlayTimeRef.current = audioContextRef.current.currentTime;
     setIsTutorSpeaking(false);
+    isTutorSpeakingRef.current = false;
   };
 
   const playAudioChunk = (base64Audio) => {
@@ -151,6 +153,7 @@ export default function App() {
     src.start(start);
     nextPlayTimeRef.current = start + buf.duration;
     setIsTutorSpeaking(true);
+    isTutorSpeakingRef.current = true;
     activeSourcesRef.current.push(src);
     src.onended = () => {
       activeSourcesRef.current = activeSourcesRef.current.filter(s => s !== src);
@@ -220,9 +223,8 @@ export default function App() {
 
         const inputSampleRate = audioContextRef.current.sampleRate;
         processor.onaudioprocess = (ev) => {
-          if (isMutedRef.current || ws.readyState !== WebSocket.OPEN) return;
+          if (isMutedRef.current || isTutorSpeakingRef.current || ws.readyState !== WebSocket.OPEN) return;
           const inp = ev.inputBuffer.getChannelData(0);
-
           const ratio = inputSampleRate / 16000;
           const newLength = Math.round(inp.length / ratio);
           const i16 = new Int16Array(newLength);
