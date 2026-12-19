@@ -416,3 +416,101 @@ export default function App() {
               <button onClick={copyBoard} style={boardBtn}><Copy size={14} /><span>Copy</span></button>
               <button onClick={downloadBoard} style={boardBtn}><Download size={14} /><span>Save</span></button>
               <button onClick={clearBoard} style={boardBtn}><Trash2 size={14} /><span>Clear</span></button>
+            </div>
+#### অংশ ৪ (অংশ ৩-এর ঠিক নিচে এটি পেস্ট করে `Ctrl + S` চেপে সেভ করুন):
+```jsx
+      <footer style={{ padding: '16px', background: '#1e293b', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '12px' }}>
+        <input type="file" accept="image/*" capture="environment" ref={fileInputRef} onChange={handleImageUpload} style={{ display: 'none' }} />
+        {!user ? (
+          <button onClick={() => setShowLoginModal(true)} style={{ background: '#f59e0b', color: '#000', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Lock size={20} /><span>Login to Start Class (1 Month Free)</span>
+          </button>
+        ) : user.isExpired ? (
+          <button onClick={handleRenewPayment} disabled={authLoading} style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <CreditCard size={20} /><span>{authLoading ? 'Processing...' : 'Free Trial Expired - Pay ₹199 / Month'}</span>
+          </button>
+        ) : !isConnected ? (
+          <button onClick={startClass} style={{ background: '#10b981', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Mic size={20} /><span>Start Live Class</span>
+          </button>
+        ) : (
+          <>
+            <button onClick={() => { const next = !isMuted; setIsMuted(next); isMutedRef.current = next; }} style={{ background: '#3b82f6', color: '#fff', border: 'none', padding: '12px 20px', borderRadius: '999px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              {isMuted ? <MicOff size={18} /> : <Mic size={18} />}<span>{isMuted ? 'Muted' : 'Mic On'}</span>
+            </button>
+            <button onClick={() => fileInputRef.current.click()} style={{ background: '#8b5cf6', color: '#fff', border: 'none', padding: '12px 20px', borderRadius: '999px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <ImagePlus size={18} /><span>Show Book / Photo</span>
+            </button>
+            <button onClick={endClass} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '12px 20px', borderRadius: '999px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <PhoneOff size={18} /><span>End Class</span>
+            </button>
+          </>
+        )}
+      </footer>
+
+      {showLoginModal && (
+        <div style={modalOverlay}>
+          <form onSubmit={handleStudentLogin} style={modalBox}>
+            <h3 style={{ marginTop: 0, color: '#38bdf8' }}>Student Login (1 Month Free)</h3>
+            <input type="text" placeholder="Full Name" value={loginName} onChange={e => setLoginName(e.target.value)} required style={{ width: '100%', padding: '10px', marginBottom: '12px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff', boxSizing: 'border-box' }} />
+            <input type="text" maxLength="12" placeholder="12-Digit Aadhaar Number" value={loginAadhaar} onChange={e => setLoginAadhaar(e.target.value.replace(/\D/g, ''))} required style={{ width: '100%', padding: '10px', marginBottom: '12px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff', boxSizing: 'border-box' }} />
+            {authError && <p style={{ color: '#f87171', fontSize: '13px' }}>{authError}</p>}
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+              <button type="button" onClick={() => setShowLoginModal(false)} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#475569', color: '#fff', cursor: 'pointer' }}>Cancel</button>
+              <button type="submit" disabled={authLoading} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#10b981', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{authLoading ? 'Checking...' : 'Login'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showAdminModal && (
+        <div style={modalOverlay}>
+          <form onSubmit={handleAdminLogin} style={modalBox}>
+            <h3 style={{ marginTop: 0, color: '#fbbf24' }}>Admin Access</h3>
+            <input type="password" placeholder="Enter Admin Password" value={adminPassInput} onChange={e => setAdminPassInput(e.target.value)} required style={{ width: '100%', padding: '10px', marginBottom: '12px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff', boxSizing: 'border-box' }} />
+            {authError && <p style={{ color: '#f87171', fontSize: '13px' }}>{authError}</p>}
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+              <button type="button" onClick={() => setShowAdminModal(false)} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#475569', color: '#fff', cursor: 'pointer' }}>Cancel</button>
+              <button type="submit" disabled={authLoading} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#f59e0b', color: '#000', fontWeight: 'bold', cursor: 'pointer' }}>Unlock Admin</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showMembersModal && (
+        <div style={modalOverlay}>
+          <div style={{ ...modalBox, maxWidth: '750px', maxHeight: '80vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 style={{ margin: 0, color: '#a78bfa' }}>All Registered Students</h3>
+              <button onClick={() => setShowMembersModal(false)} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer' }}>Close</button>
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid #475569', color: '#38bdf8' }}>
+                  <th style={{ padding: '8px' }}>Name</th>
+                  <th style={{ padding: '8px' }}>Aadhaar</th>
+                  <th style={{ padding: '8px' }}>Join Date</th>
+                  <th style={{ padding: '8px' }}>Expiry Date</th>
+                  <th style={{ padding: '8px' }}>Status</th>
+                  <th style={{ padding: '8px' }}>Paid (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {membersList.map((m, idx) => (
+                  <tr key={idx} style={{ borderBottom: '1px solid #334155' }}>
+                    <td style={{ padding: '8px' }}>{m.name}</td>
+                    <td style={{ padding: '8px' }}>{m.aadhaar}</td>
+                    <td style={{ padding: '8px' }}>{m.joinDate ? new Date(m.joinDate).toLocaleDateString() : '-'}</td>
+                    <td style={{ padding: '8px' }}>{m.expiryDate ? new Date(m.expiryDate).toLocaleDateString() : '-'}</td>
+                    <td style={{ padding: '8px' }}>{m.status}</td>
+                    <td style={{ padding: '8px' }}>₹{m.amountPaid || 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
