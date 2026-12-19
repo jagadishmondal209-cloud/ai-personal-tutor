@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { Mic, MicOff, BookOpen, Globe, Sparkles, PhoneOff, GraduationCap, Monitor, ImagePlus, Download, Copy, Trash2, LogIn, LogOut, Shield, Users, CreditCard, Lock } from 'lucide-react';
 
 export default function App() {
-  const [user, setUser] = useState(null); // { name, aadhaar, role: 'student'|'admin', isExpired, expiryDate, planStatus }
+  const [user, setUser] = useState(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [showMembersModal, setShowMembersModal] = useState(false);
@@ -13,6 +13,7 @@ export default function App() {
   const [membersList, setMembersList] = useState([]);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+
   const [language, setLanguage] = useState('Bengali');
   const [studentClass, setStudentClass] = useState('Class 10');
   const [subject, setSubject] = useState('Mathematics');
@@ -29,6 +30,7 @@ export default function App() {
     title: 'Digital Whiteboard',
     content: 'Formulas, code, and key points will appear here while the tutor explains...'
   });
+
   const wsRef = useRef(null);
   const audioContextRef = useRef(null);
   const mediaStreamRef = useRef(null);
@@ -37,9 +39,9 @@ export default function App() {
   const activeSourcesRef = useRef([]);
   const fileInputRef = useRef(null);
   const isMutedRef = useRef(false);
-  const isTutorSpeakingRef = useRef(false);
-  const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'https://onrender.com';
-  const API_URL = import.meta.env.VITE_BACKEND_URL || ('http://' + '127.0.0.1' + ':8000');
+
+  const RENDER_HOST = 'ai-personal-tutor-itx1' + '.onrender.com';
+  const API_URL = 'https://' + RENDER_HOST;
   const handleStudentLogin = async (e) => {
     e.preventDefault();
     if (!loginName.trim() || loginAadhaar.trim().length !== 12) {
@@ -133,7 +135,6 @@ export default function App() {
     activeSourcesRef.current = [];
     if (audioContextRef.current) nextPlayTimeRef.current = audioContextRef.current.currentTime;
     setIsTutorSpeaking(false);
-    isTutorSpeakingRef.current = false;
   };
 
   const playAudioChunk = (base64Audio) => {
@@ -154,7 +155,6 @@ export default function App() {
     src.start(start);
     nextPlayTimeRef.current = start + buf.duration;
     setIsTutorSpeaking(true);
-    isTutorSpeakingRef.current = true;
     activeSourcesRef.current.push(src);
     src.onended = () => {
       activeSourcesRef.current = activeSourcesRef.current.filter(s => s !== src);
@@ -185,7 +185,7 @@ export default function App() {
   };
   const clearBoard = () => setWhiteboard({ title: 'Digital Whiteboard', content: '' });
 
-    const startClass = async () => {
+  const startClass = async () => {
     if (!user) { setShowLoginModal(true); return; }
     if (user.isExpired) return;
     try {
@@ -199,8 +199,7 @@ export default function App() {
       }
       nextPlayTimeRef.current = audioContextRef.current.currentTime;
 
-      const wsHost = 'ai-personal-tutor-itx1' + '.onrender.com';
-      const ws = new WebSocket('wss://' + wsHost + '/ws/tutor');
+      const ws = new WebSocket('wss://' + RENDER_HOST + '/ws/tutor');
       wsRef.current = ws;
       const activeTopic = computerTopic !== 'None' ? `Computer (${computerTopic})` : subject;
 
@@ -250,7 +249,7 @@ export default function App() {
 
         source.connect(processor);
         processor.connect(keepAliveGain);
-        zeroGainCheck: keepAliveGain.connect(audioContextRef.current.destination);
+        keepAliveGain.connect(audioContextRef.current.destination);
 
         ws.send(JSON.stringify({
           type: 'text',
@@ -279,6 +278,7 @@ export default function App() {
 
   const endClass = () => {
     stopTutorAudio();
+    setMicVolume(0);
     if (processorRef.current) processorRef.current.disconnect();
     if (mediaStreamRef.current) mediaStreamRef.current.getTracks().forEach(t => t.stop());
     if (wsRef.current) wsRef.current.close();
@@ -401,6 +401,11 @@ export default function App() {
           </div>
           <p style={{ marginTop: '12px', color: '#38bdf8', fontWeight: 'bold' }}>{user ? `${user.name} (${user.planStatus})` : 'Guest (Not Logged In)'}</p>
           <p style={{ fontSize: '13px', color: '#94a3b8', textAlign: 'center' }}>{statusText}</p>
+          {isConnected && (
+            <div style={{ width: '140px', height: '6px', background: '#0f172a', borderRadius: '4px', marginTop: '6px', overflow: 'hidden' }}>
+              <div style={{ width: `${micVolume}%`, height: '100%', background: '#10b981', transition: 'width 0.1s' }} />
+            </div>
+          )}
           {previewImg && <img src={previewImg} alt="Uploaded" style={{ marginTop: '10px', maxHeight: '100px', borderRadius: '8px' }} />}
         </div>
 
@@ -411,106 +416,3 @@ export default function App() {
               <button onClick={copyBoard} style={boardBtn}><Copy size={14} /><span>Copy</span></button>
               <button onClick={downloadBoard} style={boardBtn}><Download size={14} /><span>Save</span></button>
               <button onClick={clearBoard} style={boardBtn}><Trash2 size={14} /><span>Clear</span></button>
-            </div>
-          </div>
-          <div style={{ flex: 1, fontSize: '16px', lineHeight: '1.6', whiteSpace: 'pre-wrap', overflowY: 'auto' }}>{whiteboard.content}</div>
-        </div>
-      </main>
-            <footer style={{ padding: '16px', background: '#1e293b', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '12px' }}>
-        <input type="file" accept="image/*" capture="environment" ref={fileInputRef} onChange={handleImageUpload} style={{ display: 'none' }} />
-        {!user ? (
-          <button onClick={() => setShowLoginModal(true)} style={{ background: '#f59e0b', color: '#000', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Lock size={20} />
-            <span>Login to Start Class (1 Month Free)</span>
-          </button>
-        ) : user.isExpired ? (
-          <button onClick={handleRenewPayment} disabled={authLoading} style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <CreditCard size={20} />
-            <span>{authLoading ? 'Processing...' : 'Free Trial Expired - Pay ₹199 / Month'}</span>
-          </button>
-        ) : !isConnected ? (
-          <button onClick={startClass} style={{ background: '#10b981', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Mic size={20} />
-            <span>Start Live Class</span>
-          </button>
-        ) : (
-          <>
-            <button onClick={() => setIsMuted(!isMuted)} style={{ background: '#3b82f6', color: '#fff', border: 'none', padding: '12px 20px', borderRadius: '999px', fontWeight: 'bold', cursor: 'pointer' }}>
-              {isMuted ? 'Muted' : 'Mic On'}
-            </button>
-            <button onClick={() => fileInputRef.current.click()} style={{ background: '#8b5cf6', color: '#fff', border: 'none', padding: '12px 20px', borderRadius: '999px', fontWeight: 'bold', cursor: 'pointer' }}>
-              Show Book / Photo
-            </button>
-            <button onClick={endClass} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '12px 20px', borderRadius: '999px', fontWeight: 'bold', cursor: 'pointer' }}>
-              End Class
-            </button>
-          </>
-        )}
-      </footer>
-
-      {showLoginModal && (
-        <div style={modalOverlay}>
-          <form onSubmit={handleStudentLogin} style={modalBox}>
-            <h3 style={{ marginTop: 0, color: '#38bdf8' }}>Student Login (1 Month Free)</h3>
-            <input type="text" placeholder="Full Name" value={loginName} onChange={e => setLoginName(e.target.value)} required style={{ width: '100%', padding: '10px', marginBottom: '12px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff', boxSizing: 'border-box' }} />
-            <input type="text" maxLength="12" placeholder="12-Digit Aadhaar Number" value={loginAadhaar} onChange={e => setLoginAadhaar(e.target.value.replace(/\D/g, ''))} required style={{ width: '100%', padding: '10px', marginBottom: '12px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff', boxSizing: 'border-box' }} />
-            {authError && <p style={{ color: '#f87171', fontSize: '13px' }}>{authError}</p>}
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-              <button type="button" onClick={() => setShowLoginModal(false)} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#475569', color: '#fff', cursor: 'pointer' }}>Cancel</button>
-              <button type="submit" disabled={authLoading} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#10b981', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>{authLoading ? 'Checking...' : 'Login'}</button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {showAdminModal && (
-        <div style={modalOverlay}>
-          <form onSubmit={handleAdminLogin} style={modalBox}>
-            <h3 style={{ marginTop: 0, color: '#fbbf24' }}>Admin Access</h3>
-            <input type="password" placeholder="Enter Admin Password" value={adminPassInput} onChange={e => setAdminPassInput(e.target.value)} required style={{ width: '100%', padding: '10px', marginBottom: '12px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff', boxSizing: 'border-box' }} />
-            {authError && <p style={{ color: '#f87171', fontSize: '13px' }}>{authError}</p>}
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-              <button type="button" onClick={() => setShowAdminModal(false)} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#475569', color: '#fff', cursor: 'pointer' }}>Cancel</button>
-              <button type="submit" disabled={authLoading} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#f59e0b', color: '#000', fontWeight: 'bold', cursor: 'pointer' }}>Unlock Admin</button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {showMembersModal && (
-        <div style={modalOverlay}>
-          <div style={{ ...modalBox, maxWidth: '750px', maxHeight: '80vh', overflowY: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h3 style={{ margin: 0, color: '#a78bfa' }}>All Registered Students</h3>
-              <button onClick={() => setShowMembersModal(false)} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer' }}>Close</button>
-            </div>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid #475569', color: '#38bdf8' }}>
-                  <th style={{ padding: '8px' }}>Name</th>
-                  <th style={{ padding: '8px' }}>Aadhaar</th>
-                  <th style={{ padding: '8px' }}>Join Date</th>
-                  <th style={{ padding: '8px' }}>Expiry Date</th>
-                  <th style={{ padding: '8px' }}>Status</th>
-                  <th style={{ padding: '8px' }}>Paid (₹)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {membersList.map((m, idx) => (
-                  <tr key={idx} style={{ borderBottom: '1px solid #334155' }}>
-                    <td style={{ padding: '8px' }}>{m.name}</td>
-                    <td style={{ padding: '8px' }}>{m.aadhaar}</td>
-                    <td style={{ padding: '8px' }}>{m.joinDate ? new Date(m.joinDate).toLocaleDateString() : '-'}</td>
-                    <td style={{ padding: '8px' }}>{m.expiryDate ? new Date(m.expiryDate).toLocaleDateString() : '-'}</td>
-                    <td style={{ padding: '8px' }}>{m.status}</td>
-                    <td style={{ padding: '8px' }}>₹{m.amountPaid || 0}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
