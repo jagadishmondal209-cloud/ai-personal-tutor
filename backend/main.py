@@ -40,14 +40,14 @@ class AdminReq(BaseModel):
 @app.post("/api/student-login")
 def student_login(req: LoginReq):
     if not SHEET_URL:
-        raise HTTPException(status_code=500, detail="Google Sheet URL missing in .env")
+        raise HTTPException(status_code=500, detail="Google Sheet URL missing")
     res = requests.post(SHEET_URL, json={"action": "login", "name": req.name.strip(), "aadhaar": req.aadhaar.strip()})
     return res.json()
 
 @app.post("/api/renew-plan")
 def renew_plan(req: LoginReq):
     if not SHEET_URL:
-        raise HTTPException(status_code=500, detail="Google Sheet URL missing in .env")
+        raise HTTPException(status_code=500, detail="Google Sheet URL missing")
     res = requests.post(SHEET_URL, json={"action": "renew", "name": req.name.strip(), "aadhaar": req.aadhaar.strip()})
     return res.json()
 
@@ -63,6 +63,7 @@ def get_members(password: str):
         raise HTTPException(status_code=401, detail="Unauthorized")
     res = requests.get(SHEET_URL)
     return res.json()
+
 update_whiteboard_tool = {
     "function_declarations": [
         {
@@ -92,13 +93,12 @@ async def tutor_websocket(websocket: WebSocket):
     active_topic = f"Computer ({computer_topic})" if computer_topic != "None" else subject
 
     system_instruction = f"""
-    You are the world's best, empathetic, interactive human-like AI Tutor.
-    - Teaching Language: {language} (Always speak naturally in {language}, mixing English technical terms where appropriate).
+    You are a warm, empathetic, interactive personal AI Tutor.
+    - Teaching Language: {language} (Speak naturally in {language}, mixing English technical terms where needed).
     - Student Academic Level: {student_class}.
     - Current Subject/Topic: {active_topic}.
-    - Teach step-by-step like a real personal tutor. Ask short check-in questions frequently.
-    - IMAGE ANALYSIS: When the student uploads an image of a book/notebook, explain it step-by-step in {language} and write steps on the whiteboard using `update_whiteboard`.
-    - IMMEDIATE CORRECTION: Gently interrupt and correct mistakes immediately.
+    - Listen carefully to the student's spoken voice questions and answer clearly step-by-step.
+    - When the student uploads an image of a book/notebook, explain it step-by-step in {language} and write steps on the whiteboard using `update_whiteboard`.
     - Stop speaking immediately if the student interrupts with a question.
     """
 
@@ -125,7 +125,7 @@ async def tutor_websocket(websocket: WebSocket):
                         if data["type"] == "audio":
                             audio_bytes = base64.b64decode(data["data"])
                             await session.send_realtime_input(
-                                media=types.Blob(data=audio_bytes, mime_type="audio/pcm;rate=16000")
+                                audio=types.Blob(data=audio_bytes, mime_type="audio/pcm;rate=16000")
                             )
                         elif data["type"] == "image":
                             img_bytes = base64.b64decode(data["data"])
@@ -149,6 +149,7 @@ async def tutor_websocket(websocket: WebSocket):
                     pass
                 except Exception as err:
                     print("RECEIVE ERROR:", err)
+
             async def send_to_client():
                 async for response in session.receive():
                     server_content = response.server_content
