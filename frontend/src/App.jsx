@@ -22,6 +22,7 @@ export default function App() {
   const [isTutorSpeaking, setIsTutorSpeaking] = useState(false);
   const [statusText, setStatusText] = useState('Please Login first to start your class');
   const [previewImg, setPreviewImg] = useState(null);
+  const [micVolume, setMicVolume] = useState(0);
   const [mouthY, setMouthY] = useState(58);
   const [mouthX, setMouthX] = useState(50);
   const [whiteboard, setWhiteboard] = useState({
