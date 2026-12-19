@@ -124,11 +124,9 @@ async def tutor_websocket(websocket: WebSocket):
                         data = json.loads(message)
                         if data["type"] == "audio":
                             audio_bytes = base64.b64decode(data["data"])
-                            await session.send(
-                                input={"data": audio_bytes, "mime_type": "audio/pcm;rate=16000"},
-                                end_of_turn=False
+                            await session.send_realtime_input(
+                                media=types.Blob(data=audio_bytes, mime_type="audio/pcm;rate=16000")
                             )
-
                         elif data["type"] == "image":
                             img_bytes = base64.b64decode(data["data"])
                             mime = data.get("mime_type", "image/jpeg")
@@ -149,7 +147,8 @@ async def tutor_websocket(websocket: WebSocket):
                             )
                 except WebSocketDisconnect:
                     pass
-
+                except Exception as err:
+                    print("RECEIVE ERROR:", err)
             async def send_to_client():
                 async for response in session.receive():
                     server_content = response.server_content
