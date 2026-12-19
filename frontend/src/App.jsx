@@ -228,9 +228,21 @@ export default function App() {
           }
           const inp = ev.inputBuffer.getChannelData(0);
 
-          let sum = 0;
-          for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
-          setMicVolume(Math.min(100, Math.round(Math.sqrt(sum / inp.length) * 400)));
+                 let sum = 0;
+       for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
+       const rms = Math.sqrt(sum / inp.length);
+       const vol = Math.min(100, Math.round(rms * 400));
+       setMicVolume(vol);
+
+       // Noise Gate: If background noise is too low, send pure silence so Tutor starts answering immediately
+       if (rms < 0.015) {
+         const silentBytes = new Uint8Array(Math.round(inp.length / (inputSampleRate / 16000)) * 2);
+         let sBin = '';
+         for (let i = 0; i < silentBytes.byteLength; i++) sBin += String.fromCharCode(0);
+         ws.send(JSON.stringify({ type: 'audio', data: window.btoa(sBin) }));
+         return;
+       }
+
 
           const ratio = inputSampleRate / 16000;
           const newLength = Math.round(inp.length / ratio);
