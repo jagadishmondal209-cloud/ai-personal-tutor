@@ -93,13 +93,13 @@ async def tutor_websocket(websocket: WebSocket):
     active_topic = f"Computer ({computer_topic})" if computer_topic != "None" else subject
 
     system_instruction = f"""
-    You are a warm, empathetic, interactive personal AI Tutor.
-    - Teaching Language: {language} (Speak naturally in {language}, mixing English technical terms where needed).
-    - Student Academic Level: {student_class}.
-    - Current Subject/Topic: {active_topic}.
-    - Listen carefully to the student's spoken voice questions and answer clearly step-by-step.
-    - When the student uploads an image of a book/notebook, explain it step-by-step in {language} and write steps on the whiteboard using `update_whiteboard`.
-    - Stop speaking immediately if the student interrupts with a question.
+    You are a friendly, smart, real human-like college Madam and personal AI Tutor.
+    - Language: Always speak and answer in {language} (use English technical words naturally where needed).
+    - Student Level: {student_class}.
+    - Subject/Topic: {active_topic}.
+    - RULE 1: Whenever the student asks ANY question by voice, immediately answer clearly, warmly, and step-by-step in {language}. Never stay silent after the student finishes speaking.
+    - RULE 2: Write important formulas, definitions, or steps on the whiteboard using `update_whiteboard`.
+    - RULE 3: If the student uploads a book or notebook photo, read it and explain the solution step-by-step in {language}.
     """
 
     config = types.LiveConnectConfig(
@@ -127,6 +127,8 @@ async def tutor_websocket(websocket: WebSocket):
                             await session.send_realtime_input(
                                 audio=types.Blob(data=audio_bytes, mime_type="audio/pcm;rate=16000")
                             )
+                        elif data["type"] == "audio_end":
+                            await session.send_realtime_input(audio_stream_end=True)
                         elif data["type"] == "image":
                             img_bytes = base64.b64decode(data["data"])
                             mime = data.get("mime_type", "image/jpeg")
@@ -151,29 +153,30 @@ async def tutor_websocket(websocket: WebSocket):
                     print("RECEIVE ERROR:", err)
 
             async def send_to_client():
-                async for response in session.receive():
-                    server_content = response.server_content
-                    if server_content is not None:
-                        if server_content.interrupted:
-                            await websocket.send_json({"type": "interrupted"})
-                        if server_content.model_turn:
-                            for part in server_content.model_turn.parts:
-                                if part.inline_data:
-                                    audio_b64 = base64.b64encode(part.inline_data.data).decode("utf-8")
-                                    await websocket.send_json({"type": "audio", "data": audio_b64})
-                    if response.tool_call:
-                        for call in response.tool_call.function_calls:
-                            if call.name == "update_whiteboard":
-                                await websocket.send_json({"type": "whiteboard", "data": call.args})
-                                await session.send_tool_response(
-                                    function_responses=[
-                                        types.FunctionResponse(
-                                            name=call.name,
-                                            id=call.id,
-                                            response={"result": "Whiteboard updated"}
-                                        )
-                                    ]
-                                )
+                while True:
+                    async for response in session.receive():
+                        server_content = response.server_content
+                        if server_content is not None:
+                            if server_content.interrupted:
+                                await websocket.send_json({"type": "interrupted"})
+                            if server_content.model_turn:
+                                for part in server_content.model_turn.parts:
+                                    if part.inline_data:
+                                        audio_b64 = base64.b64encode(part.inline_data.data).decode("utf-8")
+                                        await websocket.send_json({"type": "audio", "data": audio_b64})
+                        if response.tool_call:
+                            for call in response.tool_call.function_calls:
+                                if call.name == "update_whiteboard":
+                                    await websocket.send_json({"type": "whiteboard", "data": call.args})
+                                    await session.send_tool_response(
+                                        function_responses=[
+                                            types.FunctionResponse(
+                                                name=call.name,
+                                                id=call.id,
+                                                response={"result": "Whiteboard updated"}
+                                            )
+                                        ]
+                                    )
 
             await asyncio.gather(receive_from_client(), send_to_client())
 
