@@ -223,7 +223,7 @@ export default function App() {
 
         const inputSampleRate = audioContextRef.current.sampleRate;
         processor.onaudioprocess = (ev) => {
-          if (isMutedRef.current || isTutorSpeakingRef.current || ws.readyState !== WebSocket.OPEN) return;
+          if (isMutedRef.current || ws.readyState !== WebSocket.OPEN) return;
           const inp = ev.inputBuffer.getChannelData(0);
           const ratio = inputSampleRate / 16000;
           const newLength = Math.round(inp.length / ratio);
