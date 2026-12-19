@@ -185,7 +185,7 @@ export default function App() {
   };
   const clearBoard = () => setWhiteboard({ title: 'Digital Whiteboard', content: '' });
 
-        const startClass = async () => {
+    const startClass = async () => {
     if (!user) { setShowLoginModal(true); return; }
     if (user.isExpired) return;
     try {
@@ -218,14 +218,21 @@ export default function App() {
         const processor = audioContextRef.current.createScriptProcessor(2048, 1, 1);
         processorRef.current = processor;
 
-        // Tiny non-zero gain keeps Chrome/Mobile audio thread active without audible feedback
         const keepAliveGain = audioContextRef.current.createGain();
         keepAliveGain.gain.value = 0.0001;
 
         const inputSampleRate = audioContextRef.current.sampleRate;
         processor.onaudioprocess = (ev) => {
-          if (isMutedRef.current || ws.readyState !== WebSocket.OPEN) return;
+          if (isMutedRef.current || ws.readyState !== WebSocket.OPEN) {
+            setMicVolume(0);
+            return;
+          }
           const inp = ev.inputBuffer.getChannelData(0);
+
+          let sum = 0;
+          for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
+          setMicVolume(Math.min(100, Math.round(Math.sqrt(sum / inp.length) * 400)));
+
           const ratio = inputSampleRate / 16000;
           const newLength = Math.round(inp.length / ratio);
           const i16 = new Int16Array(newLength);
@@ -243,7 +250,7 @@ export default function App() {
 
         source.connect(processor);
         processor.connect(keepAliveGain);
-        keepAliveGain.connect(audioContextRef.current.destination);
+        zeroGainCheck: keepAliveGain.connect(audioContextRef.current.destination);
 
         ws.send(JSON.stringify({
           type: 'text',
