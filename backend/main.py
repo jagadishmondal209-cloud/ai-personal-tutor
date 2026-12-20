@@ -33,6 +33,7 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "jaga79")
 class LoginReq(BaseModel):
     name: str
     aadhaar: str
+    utr: str = ""
 
 class AdminReq(BaseModel):
     password: str
@@ -48,7 +49,12 @@ def student_login(req: LoginReq):
 def renew_plan(req: LoginReq):
     if not SHEET_URL:
         raise HTTPException(status_code=500, detail="Google Sheet URL missing")
-    res = requests.post(SHEET_URL, json={"action": "renew", "name": req.name.strip(), "aadhaar": req.aadhaar.strip()})
+    res = requests.post(SHEET_URL, json={
+        "action": "renew",
+        "name": req.name.strip(),
+        "aadhaar": req.aadhaar.strip(),
+        "utr": req.utr.strip()
+    })
     return res.json()
 
 @app.post("/api/admin-login")
