@@ -217,7 +217,7 @@ export default function App() {
       const activeTopic = computerTopic !== 'None' ? `Computer (${computerTopic})` : subject;
 
       ws.onopen = async () => {
-        ws.send(JSON.stringify({ language, studentClass, subject, computerTopic }));
+        ws.send(JSON.stringify({ language, studentClass, subject, computerTopic, isAdmin: user.role === 'admin' }));
         setIsConnected(true);
         setStatusText('Connected! Speak clearly into your microphone...');
 
