@@ -503,7 +503,7 @@ export default function App() {
           </form>
         </div>
       )}
-      {showPayModal && (
+            {showPayModal && (
         <div style={modalOverlay}>
           <form onSubmit={handleRenewPayment} style={{ ...modalBox, textAlign: 'center' }}>
             <h3 style={{ marginTop: 0, color: '#f472b6' }}>Pay ₹199 for 1 Month Access</h3>
@@ -547,12 +547,12 @@ export default function App() {
 
       {showMembersModal && (
         <div style={modalOverlay}>
-          <div style={{ ...modalBox, maxWidth: '850px', maxHeight: '80vh', overflowY: 'auto' }}>
+          <div style={{ ...modalBox, maxWidth: '850px', maxHeight: '80vh', overflowY: 'auto', overflowX: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h3 style={{ margin: 0, color: '#a78bfa' }}>All Registered Students</h3>
               <button onClick={() => setShowMembersModal(false)} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer' }}>Close</button>
             </div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid #475569', color: '#38bdf8' }}>
                   <th style={{ padding: '8px' }}>Name</th>
