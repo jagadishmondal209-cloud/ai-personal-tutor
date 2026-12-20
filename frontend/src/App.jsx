@@ -503,7 +503,7 @@ export default function App() {
           </form>
         </div>
       )}
-            {showPayModal && (
+      {showPayModal && (
         <div style={modalOverlay}>
           <form onSubmit={handleRenewPayment} style={{ ...modalBox, textAlign: 'center' }}>
             <h3 style={{ marginTop: 0, color: '#f472b6' }}>Pay ₹199 for 1 Month Access</h3>
