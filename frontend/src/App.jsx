@@ -15,6 +15,7 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [showPayModal, setShowPayModal] = useState(false);
   const [utrInput, setUtrInput] = useState('');
+
   const [language, setLanguage] = useState('Bengali');
   const [studentClass, setStudentClass] = useState('Class 10');
   const [subject, setSubject] = useState('Mathematics');
@@ -74,7 +75,7 @@ export default function App() {
     setAuthLoading(false);
   };
 
-    const handleRenewPayment = async (e) => {
+  const handleRenewPayment = async (e) => {
     e.preventDefault();
     if (utrInput.trim().length < 10) {
       setAuthError('পেমেন্ট রসিদে থাকা সঠিক ১২ ডিজিটের UTR / Transaction ID দিন।');
@@ -102,7 +103,6 @@ export default function App() {
     }
     setAuthLoading(false);
   };
-
 
   const handleAdminLogin = async (e) => {
     e.preventDefault();
@@ -143,7 +143,6 @@ export default function App() {
     setSavedAdminPass('');
     setStatusText('Logged out. Please Login to start class.');
   };
-
   const stopTutorAudio = () => {
     activeSourcesRef.current.forEach(s => { try { s.stop(); } catch (e) {} });
     activeSourcesRef.current = [];
@@ -242,21 +241,19 @@ export default function App() {
           }
           const inp = ev.inputBuffer.getChannelData(0);
 
-                 let sum = 0;
-       for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
-       const rms = Math.sqrt(sum / inp.length);
-       const vol = Math.min(100, Math.round(rms * 400));
-       setMicVolume(vol);
+          let sum = 0;
+          for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
+          const rms = Math.sqrt(sum / inp.length);
+          const vol = Math.min(100, Math.round(rms * 400));
+          setMicVolume(vol);
 
-       // Noise Gate: If background noise is too low, send pure silence so Tutor starts answering immediately
-       if (rms < 0.015) {
-         const silentBytes = new Uint8Array(Math.round(inp.length / (inputSampleRate / 16000)) * 2);
-         let sBin = '';
-         for (let i = 0; i < silentBytes.byteLength; i++) sBin += String.fromCharCode(0);
-         ws.send(JSON.stringify({ type: 'audio', data: window.btoa(sBin) }));
-         return;
-       }
-
+          if (rms < 0.015) {
+            const silentBytes = new Uint8Array(Math.round(inp.length / (inputSampleRate / 16000)) * 2);
+            let sBin = '';
+            for (let i = 0; i < silentBytes.byteLength; i++) sBin += String.fromCharCode(0);
+            ws.send(JSON.stringify({ type: 'audio', data: window.btoa(sBin) }));
+            return;
+          }
 
           const ratio = inputSampleRate / 16000;
           const newLength = Math.round(inp.length / ratio);
@@ -443,8 +440,11 @@ export default function App() {
               <button onClick={downloadBoard} style={boardBtn}><Download size={14} /><span>Save</span></button>
               <button onClick={clearBoard} style={boardBtn}><Trash2 size={14} /><span>Clear</span></button>
             </div>
-#### অংশ ৪ (অংশ ৩-এর ঠিক নিচে এটি পেস্ট করে `Ctrl + S` চেপে সেভ করুন):
-```jsx
+          </div>
+          <div style={{ flex: 1, fontSize: '16px', lineHeight: '1.6', whiteSpace: 'pre-wrap', overflowY: 'auto' }}>{whiteboard.content}</div>
+        </div>
+      </main>
+
       <footer style={{ padding: '16px', background: '#1e293b', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '12px' }}>
         <input type="file" accept="image/*" capture="environment" ref={fileInputRef} onChange={handleImageUpload} style={{ display: 'none' }} />
         {!user ? (
@@ -452,10 +452,9 @@ export default function App() {
             <Lock size={20} /><span>Login to Start Class (1 Month Free)</span>
           </button>
         ) : user.isExpired ? (
-          <button onClick={handleRenewPayment} disabled={authLoading} style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <CreditCard size={20} /><span>{authLoading ? 'Processing...' : 'Free Trial Expired - Pay ₹199 / Month'}</span>
+          <button onClick={() => { setAuthError(''); setShowPayModal(true); }} style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <CreditCard size={20} /><span>Free Trial Expired - Pay ₹199 / Month</span>
           </button>
-
         ) : !isConnected ? (
           <button onClick={startClass} style={{ background: '#10b981', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Mic size={20} /><span>Start Live Class</span>
@@ -503,7 +502,7 @@ export default function App() {
           </form>
         </div>
       )}
-            {showPayModal && (
+      {showPayModal && (
         <div style={modalOverlay}>
           <form onSubmit={handleRenewPayment} style={{ ...modalBox, textAlign: 'center' }}>
             <h3 style={{ marginTop: 0, color: '#f472b6' }}>Pay ₹199 for 1 Month Access</h3>
@@ -513,7 +512,7 @@ export default function App() {
             </p>
             <div style={{ background: '#fff', padding: '12px', borderRadius: '12px', display: 'inline-block', marginBottom: '12px' }}>
               <img
-                src={`https://qrserver.com{encodeURIComponent('upi://pay?pa=9153674184@upi&pn=Jagadish%20Mondal&am=199&cu=INR')}`}
+                src={'https://' + 'https://qrserver.com' + encodeURIComponent('upi://pay?pa=9153674184@upi&pn=Jagadish%20Mondal&am=199&cu=INR')}
                 alt="UPI QR Code"
                 style={{ width: '180px', height: '180px', display: 'block' }}
               />
