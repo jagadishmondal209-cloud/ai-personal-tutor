@@ -503,7 +503,7 @@ export default function App() {
           </form>
         </div>
       )}
-      {showPayModal && (
+            {showPayModal && (
         <div style={modalOverlay}>
           <form onSubmit={handleRenewPayment} style={{ ...modalBox, textAlign: 'center' }}>
             <h3 style={{ marginTop: 0, color: '#f472b6' }}>Pay ₹199 for 1 Month Access</h3>
@@ -514,7 +514,7 @@ export default function App() {
             <div style={{ background: '#fff', padding: '12px', borderRadius: '12px', display: 'inline-block', marginBottom: '12px' }}>
               <img
                 src={`https://qrserver.com{encodeURIComponent('upi://pay?pa=9153674184@upi&pn=Jagadish%20Mondal&am=199&cu=INR')}`}
-                alt="UPI QR Code ₹199"
+                alt="UPI QR Code"
                 style={{ width: '180px', height: '180px', display: 'block' }}
               />
             </div>
