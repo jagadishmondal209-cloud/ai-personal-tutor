@@ -87,11 +87,26 @@ update_whiteboard_tool = {
         }
     ]
 }
-
+ACTIVE_STUDENTS = 0
+MAX_FREE_STUDENTS = 5
 @app.websocket("/ws/tutor")
 async def tutor_websocket(websocket: WebSocket):
     await websocket.accept()
     init_data = await websocket.receive_json()
+    global ACTIVE_STUDENTS
+    is_admin = init_data.get("isAdmin", False)
+
+    if not is_admin and ACTIVE_STUDENTS >= MAX_FREE_STUDENTS:
+        await websocket.send_json({
+            "type": "error",
+            "message": "সব টিউটর এখন অন্য স্টুডেন্টদের ক্লাসে ব্যস্ত আছেন! অনুগ্রহ করে ২ মিনিট পর আবার চেষ্টা করুন।"
+        })
+        await websocket.close()
+        return
+
+    if not is_admin:
+        ACTIVE_STUDENTS += 1
+
     language = init_data.get("language", "Bengali")
     student_class = init_data.get("studentClass", "Class 10")
     subject = init_data.get("subject", "Mathematics")
@@ -185,7 +200,9 @@ async def tutor_websocket(websocket: WebSocket):
                                     )
 
             await asyncio.gather(receive_from_client(), send_to_client())
-
     except Exception as e:
         print("LIVE API ERROR:", e)
         await websocket.send_json({"type": "error", "message": str(e)})
+    finally:
+        if not is_admin and ACTIVE_STUDENTS > 0:
+            ACTIVE_STUDENTS -= 1
