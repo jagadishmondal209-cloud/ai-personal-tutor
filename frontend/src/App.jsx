@@ -13,7 +13,8 @@ export default function App() {
   const [membersList, setMembersList] = useState([]);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
-
+  const [showPayModal, setShowPayModal] = useState(false);
+  const [utrInput, setUtrInput] = useState('');
   const [language, setLanguage] = useState('Bengali');
   const [studentClass, setStudentClass] = useState('Class 10');
   const [subject, setSubject] = useState('Mathematics');
@@ -73,22 +74,35 @@ export default function App() {
     setAuthLoading(false);
   };
 
-  const handleRenewPayment = async () => {
+    const handleRenewPayment = async (e) => {
+    e.preventDefault();
+    if (utrInput.trim().length < 10) {
+      setAuthError('পেমেন্ট রসিদে থাকা সঠিক ১২ ডিজিটের UTR / Transaction ID দিন।');
+      return;
+    }
     setAuthLoading(true);
+    setAuthError('');
     try {
       const res = await fetch(API_URL + '/api/renew-plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: user.name, aadhaar: user.aadhaar })
+        body: JSON.stringify({ name: user.name, aadhaar: user.aadhaar, utr: utrInput.trim() })
       });
       const data = await res.json();
-      setUser(prev => ({ ...prev, isExpired: false, expiryDate: data.expiryDate, planStatus: data.planStatus }));
-      setStatusText('Payment of ₹199 successful! 30 days access unlocked.');
+      if (data.status === 'error') {
+        setAuthError(data.message || 'ভুল বা ইতিপূর্বে ব্যবহৃত UTR নম্বর!');
+      } else {
+        setUser(prev => ({ ...prev, isExpired: false, expiryDate: data.expiryDate, planStatus: data.planStatus }));
+        setShowPayModal(false);
+        setUtrInput('');
+        setStatusText('₹199 Payment Verified! 30 days access unlocked.');
+      }
     } catch (err) {
-      alert('Payment verification failed.');
+      setAuthError('সার্ভারের সাথে সংযোগ হচ্ছে না।');
     }
     setAuthLoading(false);
   };
+
 
   const handleAdminLogin = async (e) => {
     e.preventDefault();
@@ -441,6 +455,7 @@ export default function App() {
           <button onClick={handleRenewPayment} disabled={authLoading} style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <CreditCard size={20} /><span>{authLoading ? 'Processing...' : 'Free Trial Expired - Pay ₹199 / Month'}</span>
           </button>
+
         ) : !isConnected ? (
           <button onClick={startClass} style={{ background: '#10b981', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Mic size={20} /><span>Start Live Class</span>
@@ -488,6 +503,47 @@ export default function App() {
           </form>
         </div>
       )}
+      {showPayModal && (
+        <div style={modalOverlay}>
+          <form onSubmit={handleRenewPayment} style={{ ...modalBox, textAlign: 'center' }}>
+            <h3 style={{ marginTop: 0, color: '#f472b6' }}>Pay ₹199 for 1 Month Access</h3>
+            <p style={{ fontSize: '13px', color: '#cbd5e1', margin: '4px 0 12px' }}>
+              Payee: <b>Jagadish Mondal</b><br />
+              UPI ID: <b style={{ color: '#38bdf8' }}>9153674184@upi</b>
+            </p>
+            <div style={{ background: '#fff', padding: '12px', borderRadius: '12px', display: 'inline-block', marginBottom: '12px' }}>
+              <img
+                src={`https://qrserver.com{encodeURIComponent('upi://pay?pa=9153674184@upi&pn=Jagadish%20Mondal&am=199&cu=INR')}`}
+                alt="UPI QR Code ₹199"
+                style={{ width: '180px', height: '180px', display: 'block' }}
+              />
+            </div>
+            <div style={{ marginBottom: '12px' }}>
+              <a
+                href="upi://pay?pa=9153674184@upi&pn=Jagadish%20Mondal&am=199&cu=INR"
+                style={{ display: 'inline-block', background: '#3b82f6', color: '#fff', padding: '8px 16px', borderRadius: '8px', textDecoration: 'none', fontSize: '13px', fontWeight: 'bold' }}
+              >
+                Open UPI App on Mobile (₹199)
+              </a>
+            </div>
+            <input
+              type="text"
+              placeholder="Enter 12-Digit UTR / Transaction ID"
+              value={utrInput}
+              onChange={e => setUtrInput(e.target.value)}
+              required
+              style={{ width: '100%', padding: '10px', marginBottom: '10px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff', boxSizing: 'border-box', textAlign: 'center' }}
+            />
+            {authError && <p style={{ color: '#f87171', fontSize: '13px', margin: '4px 0 10px' }}>{authError}</p>}
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
+              <button type="button" onClick={() => setShowPayModal(false)} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#475569', color: '#fff', cursor: 'pointer' }}>Cancel</button>
+              <button type="submit" disabled={authLoading} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#10b981', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
+                {authLoading ? 'Verifying...' : 'Verify UTR & Unlock'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {showMembersModal && (
         <div style={modalOverlay}>
@@ -496,7 +552,7 @@ export default function App() {
               <h3 style={{ margin: 0, color: '#a78bfa' }}>All Registered Students</h3>
               <button onClick={() => setShowMembersModal(false)} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer' }}>Close</button>
             </div>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid #475569', color: '#38bdf8' }}>
                   <th style={{ padding: '8px' }}>Name</th>
@@ -505,6 +561,7 @@ export default function App() {
                   <th style={{ padding: '8px' }}>Expiry Date</th>
                   <th style={{ padding: '8px' }}>Status</th>
                   <th style={{ padding: '8px' }}>Paid (₹)</th>
+                  <th style={{ padding: '8px' }}>Last UTR</th>
                 </tr>
               </thead>
               <tbody>
@@ -516,6 +573,7 @@ export default function App() {
                     <td style={{ padding: '8px' }}>{m.expiryDate ? new Date(m.expiryDate).toLocaleDateString() : '-'}</td>
                     <td style={{ padding: '8px' }}>{m.status}</td>
                     <td style={{ padding: '8px' }}>₹{m.amountPaid || 0}</td>
+                    <td style={{ padding: '8px' }}>{m.lastUtr || '-'}</td>
                   </tr>
                 ))}
               </tbody>
