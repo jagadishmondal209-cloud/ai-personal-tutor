@@ -1,20 +1,53 @@
 import React, { useState, useRef } from 'react';
-import { Mic, MicOff, BookOpen, Globe, Sparkles, PhoneOff, GraduationCap, Monitor, ImagePlus, Download, Copy, Trash2, LogIn, LogOut, Shield, Users, CreditCard, Lock } from 'lucide-react';
+import { Mic, MicOff, BookOpen, Globe, Sparkles, PhoneOff, GraduationCap, Monitor, ImagePlus, Download, Copy, Trash2, LogIn, LogOut, Shield, Users, CreditCard, Lock, Clock } from 'lucide-react';
+
+const generateSlots = (type) => {
+  const slots = [];
+  const pad = (n) => String(n).padStart(2, '0');
+  if (type === 'Basic') {
+    for (let h = 0; h < 24; h++) {
+      slots.push(`${pad(h)}:00 - ${pad(h)}:30`);
+      slots.push(`${pad(h)}:30 - ${pad(h + 1)}:00`);
+    }
+  } else {
+    for (let h = 0; h < 24; h++) {
+      slots.push(`${pad(h)}:00 - ${pad(h + 1)}:00`);
+    }
+  }
+  return slots;
+};
+
+const isWithinBookedSlot = (slotStr) => {
+  if (!slotStr || slotStr.includes('Anytime') || slotStr === '-') return true;
+  const parts = slotStr.split(' - ');
+  if (parts.length !== 2) return true;
+  const now = new Date();
+  const currentMins = now.getHours() * 60 + now.getMinutes();
+  const [sh, sm] = parts[0].split(':').map(Number);
+  const [eh, em] = parts[1].split(':').map(Number);
+  const startMins = sh * 60 + sm;
+  const endMins = eh * 60 + em;
+  return currentMins >= startMins && currentMins < endMins;
+};
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [showMembersModal, setShowMembersModal] = useState(false);
+  const [showPayModal, setShowPayModal] = useState(false);
+
   const [loginName, setLoginName] = useState('');
   const [loginAadhaar, setLoginAadhaar] = useState('');
   const [adminPassInput, setAdminPassInput] = useState('');
   const [savedAdminPass, setSavedAdminPass] = useState('');
   const [membersList, setMembersList] = useState([]);
+  const [slotCounts, setSlotCounts] = useState({});
+  const [selectedPlan, setSelectedPlan] = useState('Basic');
+  const [selectedSlot, setSelectedSlot] = useState('');
+  const [utrInput, setUtrInput] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [showPayModal, setShowPayModal] = useState(false);
-  const [utrInput, setUtrInput] = useState('');
 
   const [language, setLanguage] = useState('Bengali');
   const [studentClass, setStudentClass] = useState('Class 10');
@@ -41,9 +74,25 @@ export default function App() {
   const activeSourcesRef = useRef([]);
   const fileInputRef = useRef(null);
   const isMutedRef = useRef(false);
+  const lastSpokeTimeRef = useRef(Date.now());
+  const idleCheckIntervalRef = useRef(null);
 
   const RENDER_HOST = 'ai-personal-tutor-itx1' + '.onrender.com';
   const API_URL = 'https://' + RENDER_HOST;
+  const openPaymentModal = async () => {
+    setAuthError('');
+    setSelectedPlan('Basic');
+    setSelectedSlot('');
+    setShowPayModal(true);
+    try {
+      const res = await fetch(API_URL + '/api/available-slots');
+      const data = await res.json();
+      setSlotCounts(data.slotCounts || {});
+    } catch (err) {
+      setSlotCounts({});
+    }
+  };
+
   const handleStudentLogin = async (e) => {
     e.preventDefault();
     if (!loginName.trim() || loginAadhaar.trim().length !== 12) {
@@ -65,10 +114,15 @@ export default function App() {
         role: 'student',
         isExpired: data.isExpired,
         expiryDate: data.expiryDate,
-        planStatus: data.planStatus
+        planStatus: data.planStatus,
+        timeSlot: data.timeSlot || ''
       });
       setShowLoginModal(false);
-      setStatusText(data.isExpired ? 'Your 1-month free trial has expired. Pay ₹199 to continue.' : `Welcome ${data.name || loginName}! (${data.planStatus})`);
+      if (data.isExpired) {
+        setStatusText('Your plan has expired. Choose Basic (₹399) or Pro (₹749) to continue.');
+      } else {
+        setStatusText(`Welcome ${data.name || loginName}! Slot: ${data.timeSlot || 'Anytime'}`);
+      }
     } catch (err) {
       setAuthError('সার্ভারের সাথে সংযোগ হচ্ছে না।');
     }
@@ -77,6 +131,10 @@ export default function App() {
 
   const handleRenewPayment = async (e) => {
     e.preventDefault();
+    if (!selectedSlot) {
+      setAuthError('অনুগ্রহ করে একটি Available Time Slot সিলেক্ট করুন।');
+      return;
+    }
     if (utrInput.trim().length < 10) {
       setAuthError('পেমেন্ট রসিদে থাকা সঠিক ১২ ডিজিটের UTR / Transaction ID দিন।');
       return;
@@ -87,16 +145,28 @@ export default function App() {
       const res = await fetch(API_URL + '/api/renew-plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: user.name, aadhaar: user.aadhaar, utr: utrInput.trim() })
+        body: JSON.stringify({
+          name: user.name,
+          aadhaar: user.aadhaar,
+          utr: utrInput.trim(),
+          plan: selectedPlan,
+          timeSlot: selectedSlot
+        })
       });
       const data = await res.json();
       if (data.status === 'error') {
         setAuthError(data.message || 'ভুল বা ইতিপূর্বে ব্যবহৃত UTR নম্বর!');
       } else {
-        setUser(prev => ({ ...prev, isExpired: false, expiryDate: data.expiryDate, planStatus: data.planStatus }));
+        setUser(prev => ({
+          ...prev,
+          isExpired: false,
+          expiryDate: data.expiryDate,
+          planStatus: data.planStatus,
+          timeSlot: data.timeSlot
+        }));
         setShowPayModal(false);
         setUtrInput('');
-        setStatusText('₹199 Payment Verified! 30 days access unlocked.');
+        setStatusText(`Payment Verified! Your daily slot: ${data.timeSlot}`);
       }
     } catch (err) {
       setAuthError('সার্ভারের সাথে সংযোগ হচ্ছে না।');
@@ -115,7 +185,7 @@ export default function App() {
         body: JSON.stringify({ password: adminPassInput })
       });
       if (!res.ok) throw new Error('Wrong Password');
-      setUser({ name: 'Admin (Lifetime Free)', aadhaar: 'ADMIN', role: 'admin', isExpired: false, planStatus: 'Lifetime Free' });
+      setUser({ name: 'Admin (Lifetime Free)', aadhaar: 'ADMIN', role: 'admin', isExpired: false, planStatus: 'Lifetime Free', timeSlot: 'Anytime' });
       setSavedAdminPass(adminPassInput);
       setShowAdminModal(false);
       setAdminPassInput('');
@@ -137,11 +207,11 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = (reasonMsg) => {
     if (isConnected) endClass();
     setUser(null);
     setSavedAdminPass('');
-    setStatusText('Logged out. Please Login to start class.');
+    setStatusText(typeof reasonMsg === 'string' ? reasonMsg : 'Logged out. Please Login to start class.');
   };
   const stopTutorAudio = () => {
     activeSourcesRef.current.forEach(s => { try { s.stop(); } catch (e) {} });
@@ -152,6 +222,7 @@ export default function App() {
 
   const playAudioChunk = (base64Audio) => {
     if (!audioContextRef.current) return;
+    lastSpokeTimeRef.current = Date.now();
     const ctx = audioContextRef.current;
     const bin = window.atob(base64Audio);
     const bytes = new Uint8Array(bin.length);
@@ -178,6 +249,7 @@ export default function App() {
   const handleImageUpload = (ev) => {
     const file = ev.target.files[0];
     if (!file || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    lastSpokeTimeRef.current = Date.now();
     const reader = new FileReader();
     reader.onload = () => {
       setPreviewImg(reader.result);
@@ -201,9 +273,17 @@ export default function App() {
   const startClass = async () => {
     if (!user) { setShowLoginModal(true); return; }
     if (user.isExpired) return;
+
+    if (user.role !== 'admin' && !isWithinBookedSlot(user.timeSlot)) {
+      setStatusText(`এখন আপনার ক্লাসের সময় নয়! আপনার বুক করা সময়: ${user.timeSlot}`);
+      alert(`এখন আপনার ক্লাসের সময় নয়!\nআপনার নির্ধারিত সময়: ${user.timeSlot}\nঅনুগ্রহ করে ওই সময়ের মধ্যে লগইন করে ক্লাস করুন।`);
+      return;
+    }
+
     try {
       setIsMuted(false);
       isMutedRef.current = false;
+      lastSpokeTimeRef.current = Date.now();
       setStatusText('Connecting to Tutor...');
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       audioContextRef.current = new AudioCtx();
@@ -219,7 +299,20 @@ export default function App() {
       ws.onopen = async () => {
         ws.send(JSON.stringify({ language, studentClass, subject, computerTopic, isAdmin: user.role === 'admin' }));
         setIsConnected(true);
-        setStatusText('Connected! Speak clearly into your microphone...');
+        setStatusText('Connected! Speak clearly (Auto-logout if silent for 1 min)');
+
+        if (idleCheckIntervalRef.current) clearInterval(idleCheckIntervalRef.current);
+        idleCheckIntervalRef.current = setInterval(() => {
+          if (user.role !== 'admin') {
+            if (Date.now() - lastSpokeTimeRef.current > 60000) {
+              clearInterval(idleCheckIntervalRef.current);
+              handleLogout('১ মিনিট চুপ থাকার কারণে অটো-লগআউট করা হয়েছে। আপনার স্লটের সময় বাকি থাকলে আবার লগইন করুন।');
+            } else if (!isWithinBookedSlot(user.timeSlot)) {
+              clearInterval(idleCheckIntervalRef.current);
+              handleLogout(`আপনার আজকের নির্ধারিত সময় (${user.timeSlot}) শেষ হয়েছে।`);
+            }
+          }
+        }, 5000);
 
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
@@ -247,7 +340,9 @@ export default function App() {
           const vol = Math.min(100, Math.round(rms * 400));
           setMicVolume(vol);
 
-          if (rms < 0.015) {
+          if (rms >= 0.015) {
+            lastSpokeTimeRef.current = Date.now();
+          } else {
             const silentBytes = new Uint8Array(Math.round(inp.length / (inputSampleRate / 16000)) * 2);
             let sBin = '';
             for (let i = 0; i < silentBytes.byteLength; i++) sBin += String.fromCharCode(0);
@@ -300,6 +395,7 @@ export default function App() {
   };
 
   const endClass = () => {
+    if (idleCheckIntervalRef.current) clearInterval(idleCheckIntervalRef.current);
     stopTutorAudio();
     setMicVolume(0);
     if (processorRef.current) processorRef.current.disconnect();
@@ -308,11 +404,14 @@ export default function App() {
     setIsConnected(false);
     setStatusText('Class ended.');
   };
+  const currentPlanPrice = selectedPlan === 'Pro' ? 749 : 399;
+  const availableSlots = generateSlots(selectedPlan).filter(slot => (slotCounts[slot] || 0) < 4);
+
   const boxStyle = { display: 'flex', alignItems: 'center', gap: '6px', background: '#0f172a', padding: '6px 10px', borderRadius: '8px', border: '1px solid #334155', fontSize: '12px' };
   const selStyle = { background: '#0f172a', color: '#fff', border: 'none', outline: 'none', fontWeight: '600', cursor: 'pointer' };
   const boardBtn = { background: '#e2e8f0', color: '#1e293b', border: 'none', padding: '5px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' };
   const modalOverlay = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' };
-  const modalBox = { background: '#1e293b', padding: '24px', borderRadius: '16px', maxWidth: '420px', width: '100%', border: '1px solid #334155', color: '#fff' };
+  const modalBox = { background: '#1e293b', padding: '24px', borderRadius: '16px', maxWidth: '420px', width: '100%', border: '1px solid #334155', color: '#fff', maxHeight: '90vh', overflowY: 'auto' };
 
   return (
     <div style={{ minHeight: '100vh', background: '#0f172a', color: '#f8fafc', fontFamily: 'sans-serif', display: 'flex', flexDirection: 'column' }}>
@@ -399,12 +498,17 @@ export default function App() {
             </>
           ) : (
             <>
+              {user.role === 'student' && (
+                <button onClick={openPaymentModal} style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '7px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px' }}>
+                  <CreditCard size={14} /><span>Upgrade / Slot</span>
+                </button>
+              )}
               {user.role === 'admin' && (
                 <button onClick={openMembersPanel} style={{ background: '#8b5cf6', color: '#fff', border: 'none', padding: '7px 14px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px' }}>
                   <Users size={15} /><span>Member</span>
                 </button>
               )}
-              <button onClick={handleLogout} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '7px 14px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px' }}>
+              <button onClick={() => handleLogout()} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '7px 14px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px' }}>
                 <LogOut size={15} /><span>Logout</span>
               </button>
             </>
@@ -422,7 +526,8 @@ export default function App() {
             <span>Lip Y:</span><input type="range" min="30" max="80" value={mouthY} onChange={e => setMouthY(e.target.value)} style={{ width: '50px' }} />
             <span>X:</span><input type="range" min="30" max="70" value={mouthX} onChange={e => setMouthX(e.target.value)} style={{ width: '50px' }} />
           </div>
-          <p style={{ marginTop: '12px', color: '#38bdf8', fontWeight: 'bold' }}>{user ? `${user.name} (${user.planStatus})` : 'Guest (Not Logged In)'}</p>
+          <p style={{ marginTop: '12px', color: '#38bdf8', fontWeight: 'bold', textAlign: 'center' }}>{user ? `${user.name} (${user.planStatus})` : 'Guest (Not Logged In)'}</p>
+          {user && user.timeSlot && <p style={{ fontSize: '12px', color: '#34d399', margin: '2px 0 6px' }}>Daily Slot: <b>{user.timeSlot}</b></p>}
           <p style={{ fontSize: '13px', color: '#94a3b8', textAlign: 'center' }}>{statusText}</p>
           {isConnected && (
             <div style={{ width: '140px', height: '6px', background: '#0f172a', borderRadius: '4px', marginTop: '6px', overflow: 'hidden' }}>
@@ -449,11 +554,11 @@ export default function App() {
         <input type="file" accept="image/*" capture="environment" ref={fileInputRef} onChange={handleImageUpload} style={{ display: 'none' }} />
         {!user ? (
           <button onClick={() => setShowLoginModal(true)} style={{ background: '#f59e0b', color: '#000', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Lock size={20} /><span>Login to Start Class (1 Month Free)</span>
+            <Lock size={20} /><span>Login to Start Class</span>
           </button>
         ) : user.isExpired ? (
-          <button onClick={() => { setAuthError(''); setShowPayModal(true); }} style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <CreditCard size={20} /><span>Free Trial Expired - Pay ₹199 / Month</span>
+          <button onClick={openPaymentModal} style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <CreditCard size={20} /><span>Select Plan & Time Slot (Basic ₹399 / Pro ₹749)</span>
           </button>
         ) : !isConnected ? (
           <button onClick={startClass} style={{ background: '#10b981', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -477,7 +582,7 @@ export default function App() {
       {showLoginModal && (
         <div style={modalOverlay}>
           <form onSubmit={handleStudentLogin} style={modalBox}>
-            <h3 style={{ marginTop: 0, color: '#38bdf8' }}>Student Login (1 Month Free)</h3>
+            <h3 style={{ marginTop: 0, color: '#38bdf8' }}>Student Login</h3>
             <input type="text" placeholder="Full Name" value={loginName} onChange={e => setLoginName(e.target.value)} required style={{ width: '100%', padding: '10px', marginBottom: '12px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff', boxSizing: 'border-box' }} />
             <input type="text" maxLength="12" placeholder="12-Digit Aadhaar Number" value={loginAadhaar} onChange={e => setLoginAadhaar(e.target.value.replace(/\D/g, ''))} required style={{ width: '100%', padding: '10px', marginBottom: '12px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff', boxSizing: 'border-box' }} />
             {authError && <p style={{ color: '#f87171', fontSize: '13px' }}>{authError}</p>}
@@ -505,26 +610,42 @@ export default function App() {
       {showPayModal && (
         <div style={modalOverlay}>
           <form onSubmit={handleRenewPayment} style={{ ...modalBox, textAlign: 'center' }}>
-            <h3 style={{ marginTop: 0, color: '#f472b6' }}>Pay ₹199 for 1 Month Access</h3>
-            <p style={{ fontSize: '13px', color: '#cbd5e1', margin: '4px 0 12px' }}>
-              Payee: <b>Jagadish Mondal</b><br />
-              UPI ID: <b style={{ color: '#38bdf8' }}>9153674184@upi</b>
+            <h3 style={{ marginTop: 0, color: '#f472b6' }}>Choose Plan & Available Time Slot</h3>
+
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+              <button type="button" onClick={() => { setSelectedPlan('Basic'); setSelectedSlot(''); }} style={{ flex: 1, padding: '10px', borderRadius: '8px', border: selectedPlan === 'Basic' ? '2px solid #38bdf8' : '1px solid #475569', background: selectedPlan === 'Basic' ? '#0f172a' : '#334155', color: '#fff', cursor: 'pointer', fontWeight: 'bold', fontSize: '12px' }}>
+                Basic Plan<br />₹399 / Month (30m/day)
+              </button>
+              <button type="button" onClick={() => { setSelectedPlan('Pro'); setSelectedSlot(''); }} style={{ flex: 1, padding: '10px', borderRadius: '8px', border: selectedPlan === 'Pro' ? '2px solid #f59e0b' : '1px solid #475569', background: selectedPlan === 'Pro' ? '#0f172a' : '#334155', color: '#fff', cursor: 'pointer', fontWeight: 'bold', fontSize: '12px' }}>
+                Pro Plan<br />₹749 / Month (1hr/day)
+              </button>
+            </div>
+
+            <div style={{ marginBottom: '12px', textAlign: 'left' }}>
+              <label style={{ fontSize: '12px', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '4px' }}>
+                <Clock size={13} /><span>Select Available Daily Time Slot (Max 4 Students/Slot):</span>
+              </label>
+              <select value={selectedSlot} onChange={e => setSelectedSlot(e.target.value)} required style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff' }}>
+                <option value="">-- Choose an Available Time Slot --</option>
+                {availableSlots.map(slot => (
+                  <option key={slot} value={slot}>
+                    {slot} ({4 - (slotCounts[slot] || 0)} seats left)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <p style={{ fontSize: '12px', color: '#cbd5e1', margin: '4px 0 8px' }}>
+              Pay <b>₹{currentPlanPrice}</b> to <b>Jagadish Mondal</b> (<b style={{ color: '#38bdf8' }}>9153674184@upi</b>)
             </p>
-            <div style={{ background: '#fff', padding: '12px', borderRadius: '12px', display: 'inline-block', marginBottom: '12px' }}>
+            <div style={{ background: '#fff', padding: '10px', borderRadius: '12px', display: 'inline-block', marginBottom: '10px' }}>
               <img
-                src={'https://' + 'https://qrserver.com' + encodeURIComponent('upi://pay?pa=9153674184@upi&pn=Jagadish%20Mondal&am=199&cu=INR')}
+                src={'https://' + 'https://qrserver.com' + encodeURIComponent(`upi://pay?pa=9153674184@upi&pn=Jagadish%20Mondal&am=${currentPlanPrice}&cu=INR`)}
                 alt="UPI QR Code"
-                style={{ width: '180px', height: '180px', display: 'block' }}
+                style={{ width: '160px', height: '160px', display: 'block' }}
               />
             </div>
-            <div style={{ marginBottom: '12px' }}>
-              <a
-                href="upi://pay?pa=9153674184@upi&pn=Jagadish%20Mondal&am=199&cu=INR"
-                style={{ display: 'inline-block', background: '#3b82f6', color: '#fff', padding: '8px 16px', borderRadius: '8px', textDecoration: 'none', fontSize: '13px', fontWeight: 'bold' }}
-              >
-                Open UPI App on Mobile (₹199)
-              </a>
-            </div>
+
             <input
               type="text"
               placeholder="Enter 12-Digit UTR / Transaction ID"
@@ -537,7 +658,7 @@ export default function App() {
             <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
               <button type="button" onClick={() => setShowPayModal(false)} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#475569', color: '#fff', cursor: 'pointer' }}>Cancel</button>
               <button type="submit" disabled={authLoading} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#10b981', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
-                {authLoading ? 'Verifying...' : 'Verify UTR & Unlock'}
+                {authLoading ? 'Verifying...' : `Verify ₹${currentPlanPrice} & Book Slot`}
               </button>
             </div>
           </form>
@@ -546,7 +667,7 @@ export default function App() {
 
       {showMembersModal && (
         <div style={modalOverlay}>
-          <div style={{ ...modalBox, maxWidth: '850px', maxHeight: '80vh', overflowY: 'auto', overflowX: 'auto' }}>
+          <div style={{ ...modalBox, maxWidth: '900px', maxHeight: '80vh', overflowY: 'auto', overflowX: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h3 style={{ margin: 0, color: '#a78bfa' }}>All Registered Students</h3>
               <button onClick={() => setShowMembersModal(false)} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer' }}>Close</button>
@@ -556,9 +677,9 @@ export default function App() {
                 <tr style={{ borderBottom: '1px solid #475569', color: '#38bdf8' }}>
                   <th style={{ padding: '8px' }}>Name</th>
                   <th style={{ padding: '8px' }}>Aadhaar</th>
-                  <th style={{ padding: '8px' }}>Join Date</th>
+                  <th style={{ padding: '8px' }}>Plan</th>
+                  <th style={{ padding: '8px' }}>Time Slot</th>
                   <th style={{ padding: '8px' }}>Expiry Date</th>
-                  <th style={{ padding: '8px' }}>Status</th>
                   <th style={{ padding: '8px' }}>Paid (₹)</th>
                   <th style={{ padding: '8px' }}>Last UTR</th>
                 </tr>
@@ -568,9 +689,9 @@ export default function App() {
                   <tr key={idx} style={{ borderBottom: '1px solid #334155' }}>
                     <td style={{ padding: '8px' }}>{m.name}</td>
                     <td style={{ padding: '8px' }}>{m.aadhaar}</td>
-                    <td style={{ padding: '8px' }}>{m.joinDate ? new Date(m.joinDate).toLocaleDateString() : '-'}</td>
-                    <td style={{ padding: '8px' }}>{m.expiryDate ? new Date(m.expiryDate).toLocaleDateString() : '-'}</td>
                     <td style={{ padding: '8px' }}>{m.status}</td>
+                    <td style={{ padding: '8px' }}>{m.timeSlot || '-'}</td>
+                    <td style={{ padding: '8px' }}>{m.expiryDate ? new Date(m.expiryDate).toLocaleDateString() : '-'}</td>
                     <td style={{ padding: '8px' }}>₹{m.amountPaid || 0}</td>
                     <td style={{ padding: '8px' }}>{m.lastUtr || '-'}</td>
                   </tr>
