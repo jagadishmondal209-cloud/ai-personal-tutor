@@ -35,6 +35,13 @@ class LoginReq(BaseModel):
     aadhaar: str
     utr: str = ""
 
+class LoginReq(BaseModel):
+    name: str
+    aadhaar: str
+    utr: str = ""
+    plan: str = "Basic"
+    timeSlot: str = ""
+
 class AdminReq(BaseModel):
     password: str
 
@@ -53,9 +60,19 @@ def renew_plan(req: LoginReq):
         "action": "renew",
         "name": req.name.strip(),
         "aadhaar": req.aadhaar.strip(),
-        "utr": req.utr.strip()
+        "utr": req.utr.strip(),
+        "plan": req.plan.strip(),
+        "timeSlot": req.timeSlot.strip()
     })
     return res.json()
+
+@app.get("/api/available-slots")
+def get_available_slots():
+    if not SHEET_URL:
+        return {"slotCounts": {}}
+    res = requests.get(SHEET_URL)
+    data = res.json()
+    return {"slotCounts": data.get("slotCounts", {})}
 
 @app.post("/api/admin-login")
 def admin_login(req: AdminReq):
