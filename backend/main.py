@@ -34,11 +34,6 @@ class LoginReq(BaseModel):
     name: str
     aadhaar: str
     utr: str = ""
-
-class LoginReq(BaseModel):
-    name: str
-    aadhaar: str
-    utr: str = ""
     plan: str = "Basic"
     timeSlot: str = ""
 
@@ -49,7 +44,12 @@ class AdminReq(BaseModel):
 def student_login(req: LoginReq):
     if not SHEET_URL:
         raise HTTPException(status_code=500, detail="Google Sheet URL missing")
-    res = requests.post(SHEET_URL, json={"action": "login", "name": req.name.strip(), "aadhaar": req.aadhaar.strip()})
+    res = requests.post(SHEET_URL, json={
+        "action": "login",
+        "name": req.name.strip(),
+        "aadhaar": req.aadhaar.strip(),
+        "timeSlot": req.timeSlot.strip()
+    })
     return res.json()
 
 @app.post("/api/renew-plan")
@@ -91,7 +91,7 @@ update_whiteboard_tool = {
     "function_declarations": [
         {
             "name": "update_whiteboard",
-            "description": "Write formulas, code snippets, key points, or explanations on the whiteboard.",
+            "description": "Write formulas, vocabulary, pronunciations, code snippets, or explanations on the whiteboard.",
             "parameters": {
                 "type": "OBJECT",
                 "properties": {
@@ -104,12 +104,15 @@ update_whiteboard_tool = {
         }
     ]
 }
+
 ACTIVE_STUDENTS = 0
-MAX_FREE_STUDENTS = 5
+MAX_FREE_STUDENTS = 4
+
 @app.websocket("/ws/tutor")
 async def tutor_websocket(websocket: WebSocket):
     await websocket.accept()
     init_data = await websocket.receive_json()
+
     global ACTIVE_STUDENTS
     is_admin = init_data.get("isAdmin", False)
 
@@ -128,15 +131,26 @@ async def tutor_websocket(websocket: WebSocket):
     student_class = init_data.get("studentClass", "Class 10")
     subject = init_data.get("subject", "Mathematics")
     computer_topic = init_data.get("computerTopic", "None")
-    active_topic = f"Computer ({computer_topic})" if computer_topic != "None" else subject
+    spoken_lang = init_data.get("spokenLanguage", "None")
+
+    if spoken_lang != "None":
+        active_topic = f"Spoken {spoken_lang} Conversation & Fluency Practice"
+        extra_role = f"Act as a Spoken {spoken_lang} coach. Explain meanings and grammar in {language}, help the student speak {spoken_lang} step-by-step, correct their pronunciation/sentences gently, and write useful phrases with pronunciation on the whiteboard."
+    elif computer_topic != "None":
+        active_topic = f"Computer ({computer_topic})"
+        extra_role = "Teach computer concepts and coding step-by-step with examples on the whiteboard."
+    else:
+        active_topic = subject
+        extra_role = "Teach the academic subject clearly step-by-step with formulas/points on the whiteboard."
 
     system_instruction = f"""
-    You are a friendly, smart, real human-like college Madam and personal AI Tutor.
-    - Language: Always speak and answer in {language} (use English technical words naturally where needed).
-    - Student Level: {student_class}.
-    - Subject/Topic: {active_topic}.
-    - RULE 1: Whenever the student asks ANY question by voice, immediately answer clearly, warmly, and step-by-step in {language}. Never stay silent after the student finishes speaking.
-    - RULE 2: Write important formulas, definitions, or steps on the whiteboard using `update_whiteboard`.
+    You are a friendly, smart, real human-like personal AI Tutor.
+    - Medium / Teaching Language: {language} (Always explain concepts in {language}).
+    - Student Academic Level: {student_class}.
+    - Current Topic: {active_topic}.
+    - {extra_role}
+    - RULE 1: Whenever the student asks ANY question or speaks, immediately respond clearly, warmly, and interactively. Never stay silent after the student finishes speaking.
+    - RULE 2: Always write key formulas, vocabulary, sentences, or steps on the whiteboard using `update_whiteboard`.
     - RULE 3: If the student uploads a book or notebook photo, read it and explain the solution step-by-step in {language}.
     """
 
@@ -165,8 +179,6 @@ async def tutor_websocket(websocket: WebSocket):
                             await session.send_realtime_input(
                                 audio=types.Blob(data=audio_bytes, mime_type="audio/pcm;rate=16000")
                             )
-                        elif data["type"] == "audio_end":
-                            await session.send_realtime_input(audio_stream_end=True)
                         elif data["type"] == "image":
                             img_bytes = base64.b64decode(data["data"])
                             mime = data.get("mime_type", "image/jpeg")
@@ -217,6 +229,7 @@ async def tutor_websocket(websocket: WebSocket):
                                     )
 
             await asyncio.gather(receive_from_client(), send_to_client())
+
     except Exception as e:
         print("LIVE API ERROR:", e)
         await websocket.send_json({"type": "error", "message": str(e)})
