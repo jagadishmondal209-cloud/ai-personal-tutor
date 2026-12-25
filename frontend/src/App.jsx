@@ -1,5 +1,10 @@
 import React, { useState, useRef } from 'react';
-import { Mic, MicOff, BookOpen, Globe, Sparkles, PhoneOff, GraduationCap, Monitor, ImagePlus, Download, Copy, Trash2, LogIn, LogOut, Shield, Users, CreditCard, Lock, Clock } from 'lucide-react';
+import { Mic, MicOff, BookOpen, Globe, Sparkles, PhoneOff, GraduationCap, Monitor, ImagePlus, Download, Copy, Trash2, LogIn, LogOut, Shield, Users, CreditCard, Lock, Clock, MessageCircle } from 'lucide-react';
+
+const ALL_LANGUAGES = [
+  'Bengali', 'English', 'Hindi', 'Urdu', 'Telugu', 'Odia',
+  'Chinese', 'Spanish', 'Arabic', 'French', 'Portuguese', 'Indonesian'
+];
 
 const generateSlots = (type) => {
   const slots = [];
@@ -39,6 +44,7 @@ export default function App() {
 
   const [loginName, setLoginName] = useState('');
   const [loginAadhaar, setLoginAadhaar] = useState('');
+  const [loginSlot, setLoginSlot] = useState('');
   const [adminPassInput, setAdminPassInput] = useState('');
   const [savedAdminPass, setSavedAdminPass] = useState('');
   const [membersList, setMembersList] = useState([]);
@@ -53,6 +59,7 @@ export default function App() {
   const [studentClass, setStudentClass] = useState('Class 10');
   const [subject, setSubject] = useState('Mathematics');
   const [computerTopic, setComputerTopic] = useState('None');
+  const [spokenLanguage, setSpokenLanguage] = useState('None');
   const [isConnected, setIsConnected] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isTutorSpeaking, setIsTutorSpeaking] = useState(false);
@@ -63,7 +70,7 @@ export default function App() {
   const [mouthX, setMouthX] = useState(50);
   const [whiteboard, setWhiteboard] = useState({
     title: 'Digital Whiteboard',
-    content: 'Formulas, code, and key points will appear here while the tutor explains...'
+    content: 'Formulas, vocabulary, code, and key points will appear here while the tutor explains...'
   });
 
   const wsRef = useRef(null);
@@ -79,6 +86,17 @@ export default function App() {
 
   const RENDER_HOST = 'ai-personal-tutor-itx1' + '.onrender.com';
   const API_URL = 'https://' + RENDER_HOST;
+  const openLoginModal = async () => {
+    setAuthError('');
+    setLoginSlot('');
+    setShowLoginModal(true);
+    try {
+      const res = await fetch(API_URL + '/api/available-slots');
+      const data = await res.json();
+      setSlotCounts(data.slotCounts || {});
+    } catch (err) {}
+  };
+
   const openPaymentModal = async () => {
     setAuthError('');
     setSelectedPlan('Basic');
@@ -105,9 +123,17 @@ export default function App() {
       const res = await fetch(API_URL + '/api/student-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: loginName, aadhaar: loginAadhaar })
+        body: JSON.stringify({ name: loginName, aadhaar: loginAadhaar, timeSlot: loginSlot })
       });
       const data = await res.json();
+      if (data.status === 'need_slot' || data.status === 'error') {
+        setAuthError(data.message);
+        const slotRes = await fetch(API_URL + '/api/available-slots');
+        const slotData = await slotRes.json();
+        setSlotCounts(slotData.slotCounts || {});
+        setAuthLoading(false);
+        return;
+      }
       setUser({
         name: data.name || loginName,
         aadhaar: loginAadhaar,
@@ -118,10 +144,11 @@ export default function App() {
         timeSlot: data.timeSlot || ''
       });
       setShowLoginModal(false);
+      setLoginSlot('');
       if (data.isExpired) {
-        setStatusText('Your plan has expired. Choose Basic (₹399) or Pro (₹749) to continue.');
+        setStatusText('Your 7-day free trial has expired. Choose Basic (₹399) or Pro (₹749) to continue.');
       } else {
-        setStatusText(`Welcome ${data.name || loginName}! Slot: ${data.timeSlot || 'Anytime'}`);
+        setStatusText(`Welcome ${data.name || loginName}! Daily Slot: ${data.timeSlot}`);
       }
     } catch (err) {
       setAuthError('সার্ভারের সাথে সংযোগ হচ্ছে না।');
@@ -271,7 +298,7 @@ export default function App() {
   const clearBoard = () => setWhiteboard({ title: 'Digital Whiteboard', content: '' });
 
   const startClass = async () => {
-    if (!user) { setShowLoginModal(true); return; }
+    if (!user) { openLoginModal(); return; }
     if (user.isExpired) return;
 
     if (user.role !== 'admin' && !isWithinBookedSlot(user.timeSlot)) {
@@ -294,10 +321,12 @@ export default function App() {
 
       const ws = new WebSocket('wss://' + RENDER_HOST + '/ws/tutor');
       wsRef.current = ws;
-      const activeTopic = computerTopic !== 'None' ? `Computer (${computerTopic})` : subject;
+      const activeTopic = spokenLanguage !== 'None'
+        ? `Spoken ${spokenLanguage} practice`
+        : (computerTopic !== 'None' ? `Computer (${computerTopic})` : subject);
 
       ws.onopen = async () => {
-        ws.send(JSON.stringify({ language, studentClass, subject, computerTopic, isAdmin: user.role === 'admin' }));
+        ws.send(JSON.stringify({ language, studentClass, subject, computerTopic, spokenLanguage, isAdmin: user.role === 'admin' }));
         setIsConnected(true);
         setStatusText('Connected! Speak clearly (Auto-logout if silent for 1 min)');
 
@@ -405,10 +434,10 @@ export default function App() {
     setStatusText('Class ended.');
   };
   const currentPlanPrice = selectedPlan === 'Pro' ? 749 : 399;
-  const availableSlots = generateSlots(selectedPlan).filter(slot => (slotCounts[slot] || 0) < 4);
+  const availableSlots = generateSlots(selectedPlan).filter(slot => (slotCounts[slot] || 0) < 2);
 
-  const boxStyle = { display: 'flex', alignItems: 'center', gap: '6px', background: '#0f172a', padding: '6px 10px', borderRadius: '8px', border: '1px solid #334155', fontSize: '12px' };
-  const selStyle = { background: '#0f172a', color: '#fff', border: 'none', outline: 'none', fontWeight: '600', cursor: 'pointer' };
+  const boxStyle = { display: 'flex', alignItems: 'center', gap: '5px', background: '#0f172a', padding: '5px 8px', borderRadius: '8px', border: '1px solid #334155', fontSize: '12px' };
+  const selStyle = { background: '#0f172a', color: '#fff', border: 'none', outline: 'none', fontWeight: '600', cursor: 'pointer', maxWidth: '115px' };
   const boardBtn = { background: '#e2e8f0', color: '#1e293b', border: 'none', padding: '5px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' };
   const modalOverlay = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px' };
   const modalBox = { background: '#1e293b', padding: '24px', borderRadius: '16px', maxWidth: '420px', width: '100%', border: '1px solid #334155', color: '#fff', maxHeight: '90vh', overflowY: 'auto' };
@@ -422,37 +451,34 @@ export default function App() {
         .lip-speaking { animation: lipMove 0.22s infinite ease-in-out; opacity: 0.85 !important; }
       `}</style>
 
-      <header style={{ padding: '12px 20px', background: '#1e293b', borderBottom: '1px solid #334155', display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}>
+      <header style={{ padding: '12px 16px', background: '#1e293b', borderBottom: '1px solid #334155', display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', fontSize: '18px', color: '#38bdf8' }}>
           <Sparkles size={22} />
           <span>AI Personal Tutor</span>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-          <div style={boxStyle}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+          <div style={boxStyle} title="Teaching Medium Language">
             <Globe size={14} color="#38bdf8" />
             <select value={language} onChange={ev => setLanguage(ev.target.value)} disabled={isConnected} style={selStyle}>
-              <option value="Bengali">Bengali</option>
-              <option value="English">English</option>
-              <option value="Hindi">Hindi</option>
-              <option value="Urdu">Urdu</option>
-              <option value="Telugu">Telugu</option>
-              <option value="Odia">Odia</option>
+              {ALL_LANGUAGES.map(lang => <option key={lang} value={lang}>Medium: {lang}</option>)}
             </select>
           </div>
 
-          <div style={boxStyle}>
+          <div style={boxStyle} title="Student Class / Level">
             <GraduationCap size={14} color="#fbbf24" />
             <select value={studentClass} onChange={ev => setStudentClass(ev.target.value)} disabled={isConnected} style={selStyle}>
               {[...Array(12)].map((_, i) => <option key={i} value={`Class ${i + 1}`}>Class {i + 1}</option>)}
               <option value="Graduation">Graduation</option>
               <option value="Master's Degree">Master's Degree</option>
+              <option value="LLB">LLB</option>
+              <option value="PhD">PhD</option>
             </select>
           </div>
 
-          <div style={boxStyle}>
+          <div style={boxStyle} title="Academic Subject">
             <BookOpen size={14} color="#a78bfa" />
-            <select value={subject} onChange={ev => { setSubject(ev.target.value); setComputerTopic('None'); }} disabled={isConnected} style={selStyle}>
+            <select value={subject} onChange={ev => { setSubject(ev.target.value); setComputerTopic('None'); setSpokenLanguage('None'); }} disabled={isConnected} style={selStyle}>
               <option value="Mathematics">Mathematics</option>
               <option value="Physics">Physics</option>
               <option value="Chemistry">Chemistry</option>
@@ -460,21 +486,17 @@ export default function App() {
               <option value="Geography">Geography</option>
               <option value="History">History</option>
               <option value="Abacus">Abacus</option>
-              <option value="Bengali">Bengali</option>
-              <option value="English">English</option>
-              <option value="Hindi">Hindi</option>
-              <option value="Urdu">Urdu</option>
-              <option value="Telugu">Telugu</option>
-              <option value="Odia">Odia</option>
+              {ALL_LANGUAGES.map(lang => <option key={lang} value={lang}>{lang}</option>)}
               <option value="All Science Subjects">Science (All)</option>
               <option value="All Arts Subjects">Arts (All)</option>
               <option value="All Commerce Subjects">Commerce (All)</option>
+              <option value="LLB (All)">LLB (All)</option>
             </select>
           </div>
 
-          <div style={boxStyle}>
+          <div style={boxStyle} title="Computer Courses">
             <Monitor size={14} color="#34d399" />
-            <select value={computerTopic} onChange={ev => setComputerTopic(ev.target.value)} disabled={isConnected} style={selStyle}>
+            <select value={computerTopic} onChange={ev => { setComputerTopic(ev.target.value); setSpokenLanguage('None'); }} disabled={isConnected} style={selStyle}>
               <option value="None">Computer: None</option>
               <option value="Windows OS">Windows</option>
               <option value="MS Office (Word, Excel, PPT)">MS Office</option>
@@ -487,35 +509,42 @@ export default function App() {
             </select>
           </div>
 
+          <div style={boxStyle} title="Learn to Speak Any Language">
+            <MessageCircle size={14} color="#f472b6" />
+            <select value={spokenLanguage} onChange={ev => { setSpokenLanguage(ev.target.value); setComputerTopic('None'); }} disabled={isConnected} style={selStyle}>
+              <option value="None">Spoken: None</option>
+              {ALL_LANGUAGES.map(lang => <option key={lang} value={lang}>Spoken {lang}</option>)}
+            </select>
+          </div>
+
           {!user ? (
             <>
-              <button onClick={() => { setAuthError(''); setShowLoginModal(true); }} style={{ background: '#10b981', color: '#fff', border: 'none', padding: '7px 14px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px' }}>
-                <LogIn size={15} /><span>Login</span>
+              <button onClick={openLoginModal} style={{ background: '#10b981', color: '#fff', border: 'none', padding: '7px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
+                <LogIn size={14} /><span>Login</span>
               </button>
-              <button onClick={() => { setAuthError(''); setShowAdminModal(true); }} style={{ background: '#f59e0b', color: '#000', border: 'none', padding: '7px 14px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px' }}>
-                <Shield size={15} /><span>Admin</span>
+              <button onClick={() => { setAuthError(''); setShowAdminModal(true); }} style={{ background: '#f59e0b', color: '#000', border: 'none', padding: '7px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
+                <Shield size={14} /><span>Admin</span>
               </button>
             </>
           ) : (
             <>
               {user.role === 'student' && (
-                <button onClick={openPaymentModal} style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '7px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px' }}>
+                <button onClick={openPaymentModal} style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '7px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
                   <CreditCard size={14} /><span>Upgrade / Slot</span>
                 </button>
               )}
               {user.role === 'admin' && (
-                <button onClick={openMembersPanel} style={{ background: '#8b5cf6', color: '#fff', border: 'none', padding: '7px 14px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px' }}>
-                  <Users size={15} /><span>Member</span>
+                <button onClick={openMembersPanel} style={{ background: '#8b5cf6', color: '#fff', border: 'none', padding: '7px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
+                  <Users size={14} /><span>Member</span>
                 </button>
               )}
-              <button onClick={() => handleLogout()} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '7px 14px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '13px' }}>
-                <LogOut size={15} /><span>Logout</span>
+              <button onClick={() => handleLogout()} style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '7px 12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
+                <LogOut size={14} /><span>Logout</span>
               </button>
             </>
           )}
         </div>
       </header>
-
       <main style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px', padding: '20px', maxWidth: '1200px', width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
         <div style={{ background: '#1e293b', borderRadius: '16px', padding: '24px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', border: isTutorSpeaking ? '2px solid #38bdf8' : '1px solid #334155' }}>
           <div className={isTutorSpeaking ? 'tutor-active' : ''} style={{ position: 'relative', width: '190px', height: '190px', borderRadius: '50%', border: isTutorSpeaking ? '4px solid #38bdf8' : '3px solid #475569', overflow: 'hidden' }}>
@@ -553,8 +582,8 @@ export default function App() {
       <footer style={{ padding: '16px', background: '#1e293b', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '12px' }}>
         <input type="file" accept="image/*" capture="environment" ref={fileInputRef} onChange={handleImageUpload} style={{ display: 'none' }} />
         {!user ? (
-          <button onClick={() => setShowLoginModal(true)} style={{ background: '#f59e0b', color: '#000', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Lock size={20} /><span>Login to Start Class</span>
+          <button onClick={openLoginModal} style={{ background: '#f59e0b', color: '#000', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Lock size={20} /><span>Login to Start Class (7 Days Free)</span>
           </button>
         ) : user.isExpired ? (
           <button onClick={openPaymentModal} style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '14px 28px', borderRadius: '999px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -582,9 +611,20 @@ export default function App() {
       {showLoginModal && (
         <div style={modalOverlay}>
           <form onSubmit={handleStudentLogin} style={modalBox}>
-            <h3 style={{ marginTop: 0, color: '#38bdf8' }}>Student Login</h3>
+            <h3 style={{ marginTop: 0, color: '#38bdf8' }}>Student Login (7-Day Free Trial)</h3>
             <input type="text" placeholder="Full Name" value={loginName} onChange={e => setLoginName(e.target.value)} required style={{ width: '100%', padding: '10px', marginBottom: '12px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff', boxSizing: 'border-box' }} />
             <input type="text" maxLength="12" placeholder="12-Digit Aadhaar Number" value={loginAadhaar} onChange={e => setLoginAadhaar(e.target.value.replace(/\D/g, ''))} required style={{ width: '100%', padding: '10px', marginBottom: '12px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff', boxSizing: 'border-box' }} />
+            <div style={{ marginBottom: '12px', textAlign: 'left' }}>
+              <label style={{ fontSize: '12px', color: '#94a3b8', display: 'block', marginBottom: '4px' }}>
+                New Student? Select Daily 30-Min Time Slot (Max 2/Slot):
+              </label>
+              <select value={loginSlot} onChange={e => setLoginSlot(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff' }}>
+                <option value="">-- Select Time Slot (For New Registration) --</option>
+                {generateSlots('Basic').filter(s => (slotCounts[s] || 0) < 2).map(slot => (
+                  <option key={slot} value={slot}>{slot} ({2 - (slotCounts[slot] || 0)} seats left)</option>
+                ))}
+              </select>
+            </div>
             {authError && <p style={{ color: '#f87171', fontSize: '13px' }}>{authError}</p>}
             <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
               <button type="button" onClick={() => setShowLoginModal(false)} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#475569', color: '#fff', cursor: 'pointer' }}>Cancel</button>
@@ -623,13 +663,13 @@ export default function App() {
 
             <div style={{ marginBottom: '12px', textAlign: 'left' }}>
               <label style={{ fontSize: '12px', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '4px' }}>
-                <Clock size={13} /><span>Select Available Daily Time Slot (Max 4 Students/Slot):</span>
+                <Clock size={13} /><span>Select Available Daily Time Slot (Max 2 Students/Slot):</span>
               </label>
               <select value={selectedSlot} onChange={e => setSelectedSlot(e.target.value)} required style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #475569', background: '#0f172a', color: '#fff' }}>
                 <option value="">-- Choose an Available Time Slot --</option>
                 {availableSlots.map(slot => (
                   <option key={slot} value={slot}>
-                    {slot} ({4 - (slotCounts[slot] || 0)} seats left)
+                    {slot} ({2 - (slotCounts[slot] || 0)} seats left)
                   </option>
                 ))}
               </select>
@@ -664,7 +704,6 @@ export default function App() {
           </form>
         </div>
       )}
-
       {showMembersModal && (
         <div style={modalOverlay}>
           <div style={{ ...modalBox, maxWidth: '900px', maxHeight: '80vh', overflowY: 'auto', overflowX: 'auto' }}>
