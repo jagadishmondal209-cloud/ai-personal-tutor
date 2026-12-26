@@ -465,12 +465,19 @@ export default function App() {
             </select>
           </div>
 
-          <div style={boxStyle} title="Student Class / Level">
+                    <div style={boxStyle} title="Student Class / Course">
             <GraduationCap size={14} color="#fbbf24" />
             <select value={studentClass} onChange={ev => setStudentClass(ev.target.value)} disabled={isConnected} style={selStyle}>
               {[...Array(12)].map((_, i) => <option key={i} value={`Class ${i + 1}`}>Class {i + 1}</option>)}
               <option value="Graduation">Graduation</option>
               <option value="Master's Degree">Master's Degree</option>
+              <option value="BCA">BCA</option>
+              <option value="B.Tech">B.Tech</option>
+              <option value="MCA">MCA</option>
+              <option value="M.Tech">M.Tech</option>
+              <option value="CA">CA</option>
+              <option value="Business Management">Business Management</option>
+              <option value="Hotel Management">Hotel Management</option>
               <option value="LLB">LLB</option>
               <option value="PhD">PhD</option>
             </select>
@@ -485,11 +492,19 @@ export default function App() {
               <option value="Biology">Biology</option>
               <option value="Geography">Geography</option>
               <option value="History">History</option>
+              <option value="GK (All)">GK (All)</option>
               <option value="Abacus">Abacus</option>
               {ALL_LANGUAGES.map(lang => <option key={lang} value={lang}>{lang}</option>)}
               <option value="All Science Subjects">Science (All)</option>
               <option value="All Arts Subjects">Arts (All)</option>
               <option value="All Commerce Subjects">Commerce (All)</option>
+              <option value="BCA (All)">BCA (All)</option>
+              <option value="B.Tech (All)">B.Tech (All)</option>
+              <option value="MCA (All)">MCA (All)</option>
+              <option value="M.Tech (All)">M.Tech (All)</option>
+              <option value="CA (All)">CA (All)</option>
+              <option value="Business Management (All)">Business Management (All)</option>
+              <option value="Hotel Management (All)">Hotel Management (All)</option>
               <option value="LLB (All)">LLB (All)</option>
             </select>
           </div>
@@ -498,14 +513,24 @@ export default function App() {
             <Monitor size={14} color="#34d399" />
             <select value={computerTopic} onChange={ev => { setComputerTopic(ev.target.value); setSpokenLanguage('None'); }} disabled={isConnected} style={selStyle}>
               <option value="None">Computer: None</option>
+              <option value="All Computer Languages">All Computer Language</option>
+              <option value="OS (All)">OS (All)</option>
               <option value="Windows OS">Windows</option>
               <option value="MS Office (Word, Excel, PPT)">MS Office</option>
+              <option value="Accounting Software (All)">Accounting Software (All)</option>
               <option value="Tally Prime">Tally Prime</option>
+              <option value="SAP">SAP</option>
+              <option value="Database (All)">Database (All)</option>
+              <option value="MySQL & Oracle Database">MySQL & Oracle</option>
+              <option value="Photoshop">Photoshop</option>
+              <option value="DTP (All)">DTP (All)</option>
+              <option value="Video Editing (All)">Video Editing (All)</option>
+              <option value="Digital Marketing (All)">Digital Marketing (All)</option>
+              <option value="AI (All)">AI (All)</option>
               <option value="C & C++">C / C++</option>
               <option value="Python">Python</option>
               <option value="Java">Java</option>
               <option value="HTML, CSS, JS">Web Dev</option>
-              <option value="MySQL & Oracle Database">Databases (SQL)</option>
             </select>
           </div>
 
